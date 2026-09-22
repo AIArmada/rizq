@@ -5,6 +5,15 @@
     "description": "Rizq affiliate network and creator earnings platform.",
     "keywords": ["laravel", "framework"],
     "license": "MIT",
+    "repositories": [
+        {"type": "path", "url": "../commerce/packages/commerce-support", "options": {"symlink": true, "versions": {"aiarmada/commerce-support": "dev-main"}}},
+        {"type": "path", "url": "../commerce/packages/contacting", "options": {"symlink": true, "versions": {"aiarmada/contacting": "dev-main"}}},
+        {"type": "path", "url": "../commerce/packages/authz", "options": {"symlink": true, "versions": {"aiarmada/authz": "dev-main"}}},
+        {"type": "path", "url": "../commerce/packages/affiliates", "options": {"symlink": true, "versions": {"aiarmada/affiliates": "dev-main"}}},
+        {"type": "path", "url": "../commerce/packages/affiliate-network", "options": {"symlink": true, "versions": {"aiarmada/affiliate-network": "dev-main"}}},
+        {"type": "path", "url": "../commerce/packages/filament-affiliates", "options": {"symlink": true, "versions": {"aiarmada/filament-affiliates": "dev-main"}}},
+        {"type": "path", "url": "../commerce/packages/filament-affiliate-network", "options": {"symlink": true, "versions": {"aiarmada/filament-affiliate-network": "dev-main"}}}
+    ],
     "require": {
         "php": "^8.3",
         "aiarmada/affiliate-network": "dev-main",

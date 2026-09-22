@@ -32,5 +32,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="AFFILIATES_LINK_ALLOWED_HOSTS" value="example.com,cellmaxx.test"/>
+        <env name="AFFILIATE_NETWORK_POSTBACKS_ENABLED" value="true"/>
     </php>
 </phpunit>

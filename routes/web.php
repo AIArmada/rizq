@@ -8,6 +8,9 @@ use App\Livewire\Auth\LoginPage;
 use App\Livewire\Auth\RegisterPage;
 use App\Livewire\LandingPage;
 use App\Livewire\MarketplacePage;
+use App\Livewire\MerchantDashboardPage;
+use App\Livewire\MerchantOfferPage;
+use App\Livewire\MerchantSitePage;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingPage::class)->name('home');
@@ -25,4 +28,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/dashboard', fn () => redirect()->route('affiliate.dashboard'))->name('dashboard');
     Route::get('/affiliate', AffiliateDashboardPage::class)->name('affiliate.dashboard');
     Route::get('/marketplace', MarketplacePage::class)->name('marketplace');
+    Route::get('/merchant', MerchantDashboardPage::class)->name('merchant.dashboard');
+    Route::get('/merchant/sites/{site}', MerchantSitePage::class)->name('merchant.sites.show');
+    Route::get('/merchant/offers/{offer}', MerchantOfferPage::class)->name('merchant.offers.show');
 });

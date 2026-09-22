@@ -60,4 +60,22 @@ vendor/bin/pint --test
 npm run build
 ```
 
+## Operational test rig (cellmaxx)
+
+For the affiliates/affiliate-network operational test, composer is wired to
+the local monorepo via path repositories (`../commerce/packages/*`,
+symlinked), so package edits take effect immediately in both this app and
+the `cellmaxx` merchant store.
+
+Test-only pieces (safe to remove):
+
+- `RIZQ_ALLOW_TEST_DOMAINS=true` enables the package's
+  `PublicHttpUrlGuard::allowHostsForTesting(['.test'])` seam for catalog
+  sync (see `AppServiceProvider`).
+- `AFFILIATE_NETWORK_POSTBACKS_ENABLED=true` exposes the package merchant
+  postback endpoint (`POST /api/affiliate-network/conversions`); merchants
+  authenticate with their site catalog token.
+- `AFFILIATES_LINK_ALLOWED_HOSTS` must list every host signed program links
+  may target (own domain + merchant domains).
+
 The application uses the AIArmada package migrations directly and includes an idempotent dependency migration for activity log, audits, tags, and media tables so repeated `migrate:fresh` runs remain reliable.

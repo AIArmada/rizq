@@ -14,6 +14,7 @@ use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Widgets\AccountWidget;
 use Filament\Widgets\FilamentInfoWidget;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -34,7 +35,8 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Emerald,
             ])
             ->brandName('Rizq Network')
-            ->brandLogo(fn (): string => view('filament.brand')->render())
+            ->brandLogo(fn (): Htmlable => view('filament.brand'))
+            ->viteTheme('resources/css/filament/admin/theme.css')
             ->plugins([
                 FilamentAffiliatesPlugin::make(),
                 FilamentAffiliateNetworkPlugin::make(),

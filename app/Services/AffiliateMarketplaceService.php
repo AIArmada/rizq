@@ -49,9 +49,10 @@ final class AffiliateMarketplaceService
     public function publicOffers(?string $search = null): Collection
     {
         return AffiliateOffer::query()
-            ->withoutGlobalScope('owner_via_site')
+            ->withoutOwnerScope()
             ->where('status', OfferStatus::Published)
             ->where('visibility', OfferVisibility::Public)
+            ->whereSiteVerified()
             ->when($search, fn ($query, string $value) => $query->where(function ($inner) use ($value): void {
                 $inner->where('name', 'like', '%'.$value.'%')
                     ->orWhere('description', 'like', '%'.$value.'%');
@@ -110,10 +111,11 @@ final class AffiliateMarketplaceService
     private function resolveOffer(string $offerId): AffiliateOffer
     {
         return AffiliateOffer::query()
-            ->withoutGlobalScope('owner_via_site')
+            ->withoutOwnerScope()
             ->whereKey($offerId)
             ->where('status', OfferStatus::Published)
             ->where('visibility', OfferVisibility::Public)
+            ->whereSiteVerified()
             ->firstOrFail();
     }
 }
