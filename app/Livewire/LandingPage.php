@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use AIArmada\Affiliates\Models\Affiliate;
+use AIArmada\Affiliates\Models\AffiliateConversion;
 use App\Services\AffiliateMarketplaceService;
 use Livewire\Component;
 
@@ -15,11 +17,14 @@ final class LandingPage extends Component
 
     public function render(): mixed
     {
-        $marketplace = app(AffiliateMarketplaceService::class);
+        $offers = app(AffiliateMarketplaceService::class)->publicOffers();
 
         return view('livewire.landing-page', [
-            'programs' => $marketplace->publicPrograms()->take(3),
             'estimatedEarnings' => $this->estimatedEarnings(),
+            'featuredOffers' => $offers->take(4),
+            'earnerCount' => Affiliate::query()->count(),
+            'earningsMinor' => (int) AffiliateConversion::query()->sum('commission_minor'),
+            'offerCount' => $offers->count(),
         ])->layout('layouts.marketing');
     }
 

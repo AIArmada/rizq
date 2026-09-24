@@ -1,122 +1,225 @@
-<div x-data="{ mobileOpen: false }" class="overflow-hidden">
+<div x-data="{ mobileOpen: false }" class="homepage overflow-hidden">
     <a href="#main-content" class="skip-link">Skip to content</a>
 
-    <header class="relative z-30 border-b border-[#dbe6dc]/70 bg-[#f6f7f1]/85 backdrop-blur-md">
-        <nav class="mx-auto flex max-w-[1440px] items-center justify-between px-5 py-4 sm:px-8 lg:px-12">
-            <a href="{{ route('home') }}" class="flex items-center gap-3 text-lg font-bold tracking-tight">
-                <span class="brand-mark">R</span>
+    <header class="home-header">
+        <nav class="home-header__inner" aria-label="Main navigation">
+            <a href="{{ route('home') }}" class="home-brand" aria-label="Rizq home">
+                <svg viewBox="0 0 32 32" aria-hidden="true" class="home-brand__mark">
+                    <path d="M5 16.3c8.4-.3 14-4.4 18.2-12.1 2 10.6-2.1 19.8-10.4 21.8C7.5 27.2 4.2 22.4 5 16.3Z" fill="currentColor" />
+                    <path d="M9.5 24.2 23 8.1" fill="none" stroke="#f6f7f1" stroke-linecap="round" stroke-width="1.4" />
+                </svg>
                 <span>Rizq</span>
             </a>
-            <div class="hidden items-center gap-9 text-sm font-semibold text-[#527264] lg:flex">
-                <a href="#how-it-works" class="nav-link">How it works</a>
-                <a href="#programs" class="nav-link">Programs</a>
-                <a href="#earnings" class="nav-link">Earnings</a>
-                <a href="#trust" class="nav-link">About</a>
+
+            <div class="home-header__links">
+                <a href="#how-it-works">How it works</a>
+                <a href="#programs">Programs</a>
+                <a href="#earnings">Earnings</a>
+                <a href="#trust">About</a>
             </div>
-            <div class="flex items-center gap-2 sm:gap-3">
-                <a href="{{ route('login') }}" class="hidden px-3 py-2 text-sm font-bold text-[#31594b] transition hover:text-[#0a2921] sm:inline-flex">Log in</a>
-                <a href="{{ route('register') }}" class="lime-button">Start earning <span>↗</span></a>
-                <button type="button" class="mobile-menu-button lg:hidden" x-on:click="mobileOpen = !mobileOpen" aria-label="Toggle navigation"><span></span><span></span><span></span></button>
+
+            <div class="home-header__actions">
+                <a href="{{ route('login') }}" class="home-login">Log in</a>
+                <a href="{{ route('register') }}" class="home-account-button">Create free account <span aria-hidden="true">→</span></a>
+                <button type="button" class="home-menu-button" x-on:click="mobileOpen = !mobileOpen" aria-label="Toggle navigation" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
             </div>
         </nav>
-        <div x-cloak x-show="mobileOpen" x-transition class="border-t border-[#dbe6dc] bg-[#f6f7f1] px-5 py-4 lg:hidden">
-            <div class="mx-auto flex max-w-[1440px] flex-col gap-1 text-sm font-semibold text-[#31594b]">
-                <a href="#how-it-works" x-on:click="mobileOpen = false" class="mobile-nav-link">How it works</a>
-                <a href="#programs" x-on:click="mobileOpen = false" class="mobile-nav-link">Programs</a>
-                <a href="#earnings" x-on:click="mobileOpen = false" class="mobile-nav-link">Earnings</a>
-                <a href="#trust" x-on:click="mobileOpen = false" class="mobile-nav-link">About</a>
-                <a href="{{ route('login') }}" class="mobile-nav-link sm:hidden">Log in</a>
-            </div>
+
+        <div x-cloak x-show="mobileOpen" x-transition class="home-mobile-nav">
+            <a href="#how-it-works" x-on:click="mobileOpen = false">How it works</a>
+            <a href="#programs" x-on:click="mobileOpen = false">Programs</a>
+            <a href="#earnings" x-on:click="mobileOpen = false">Earnings</a>
+            <a href="#trust" x-on:click="mobileOpen = false">About</a>
+            <a href="{{ route('login') }}">Log in</a>
         </div>
     </header>
 
     <main id="main-content">
-        <section class="landing-hero relative isolate overflow-hidden">
-            <div class="hero-mountain" aria-hidden="true"></div>
-            <div class="absolute inset-0 bg-gradient-to-r from-[#f6f7f1] via-[#f6f7f1]/92 to-transparent lg:via-[#f6f7f1]/60"></div>
-            <div class="relative mx-auto grid max-w-[1440px] gap-12 px-5 pb-16 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[1fr_0.9fr] lg:items-center lg:px-12 lg:pb-24 lg:pt-24">
-                <div class="max-w-2xl">
-                    <div class="eyebrow inline-flex items-center gap-2 rounded-full border border-[#cfdec8] bg-white/60 px-4 py-2 text-[#537463]"><span class="h-2 w-2 rounded-full bg-[#aade44]"></span> Trusted earnings from what you share</div>
-                    <h1 class="mt-7 max-w-3xl font-display text-[4.1rem] leading-[0.84] tracking-[-0.075em] text-[#0a2921] sm:text-7xl lg:text-[7rem]">Turn what you<br>share into <span class="text-[#4b855d]">Rizq.</span></h1>
-                    <p class="mt-8 max-w-xl text-base leading-7 text-[#5e7b6e] sm:text-lg">Join a trusted network of creators, communities, and everyday people earning from genuine recommendations. Real products. Real value. A more meaningful income — together.</p>
-                    <div class="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <a href="{{ route('register') }}" class="lime-button lime-button-large">Create your free account <span>→</span></a>
-                        <a href="#how-it-works" class="outline-button">See how it works</a>
+        <section class="home-hero" aria-labelledby="home-title">
+            <div class="home-hero__wash" aria-hidden="true"></div>
+            <div class="home-hero__house" aria-hidden="true">
+                <div class="home-hero__sign">PEOPLE<br>PURPOSE<br>PROGRESS</div>
+            </div>
+
+            <div class="home-hero__inner">
+                <div class="home-hero__copy">
+                    <p class="home-eyebrow">A fairer, brighter tomorrow</p>
+                    <h1 id="home-title">Turn what you<br>share into <span>Rizq.</span></h1>
+                    <p class="home-hero__description">Join a trusted network of creators, communities, and everyday people earning from genuine recommendations. Real products. Real value. A more meaningful income — together.</p>
+                    <div class="home-hero__buttons">
+                        <a href="{{ route('register') }}" class="home-account-button home-account-button--large">Create your free account <span aria-hidden="true">→</span></a>
+                        <a href="#how-it-works" class="home-outline-button"><span aria-hidden="true">▷</span> See how it works</a>
                     </div>
-                    <div class="mt-10 flex items-center gap-4 text-sm text-[#5e7b6e]">
-                        <div class="flex -space-x-2" aria-hidden="true"><span class="avatar avatar-peach">A</span><span class="avatar avatar-sage">M</span><span class="avatar avatar-lilac">S</span><span class="avatar avatar-gold">+</span></div>
-                        <p><span class="font-bold text-[#0a2921]">2,400+</span> people are already earning with Rizq</p>
+                    <div class="home-social-proof">
+                        <div class="home-avatars" aria-hidden="true">
+                            <span class="home-avatar home-avatar--photo"></span>
+                            <span class="home-avatar home-avatar--peach">N</span>
+                            <span class="home-avatar home-avatar--sage">A</span>
+                            <span class="home-avatar home-avatar--gold">S</span>
+                        </div>
+                        @if ($earnerCount > 0)
+                            <p><strong>{{ number_format($earnerCount) }}</strong> {{ Str::plural('earner', $earnerCount) }} already earning with Rizq</p>
+                        @else
+                            <p>Be among the first to earn with Rizq</p>
+                        @endif
+                    </div>
+                    <div class="home-hero__handwritten" aria-hidden="true">
+                        <svg viewBox="0 0 43 24" fill="none"><path d="M2 4c7 10 16 12 25 5 4-3 7-5 14-5M35 1l6 3-5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        <span>Real people.<br>Real opportunities.</span>
                     </div>
                 </div>
 
-                <div class="relative mx-auto w-full max-w-[29rem] lg:ml-auto">
-                    <div class="absolute -inset-8 rounded-full bg-[#c6ed73]/35 blur-3xl" aria-hidden="true"></div>
-                    <div class="snapshot-card relative">
-                        <div class="flex items-start justify-between border-b border-white/10 pb-5">
-                            <div><p class="eyebrow text-[#9ec1ad]">Live earning snapshot</p><p class="mt-2 text-sm text-[#deebe0]">Creator account · @nadiar</p></div>
-                            <span class="rounded-full bg-[#22503b] px-3 py-1 text-xs font-bold text-[#c7f15c]">● Live</span>
+                <aside class="home-snapshot" aria-label="Sample earnings snapshot">
+                    <div class="home-snapshot__head">
+                        <div>
+                            <p class="home-snapshot__title">Earnings snapshot</p>
+                            <p class="home-snapshot__account">Sample creator dashboard</p>
                         </div>
-                        <div class="py-8">
-                            <p class="text-sm text-[#9ec1ad]">Total earnings this month</p>
-                            <div class="mt-2 flex items-end gap-3"><p class="font-display text-5xl tracking-[-0.07em] sm:text-6xl">RM 2,840<span class="text-3xl text-[#9ec1ad]">.60</span></p><span class="mb-2 rounded-full bg-[#22503b] px-2.5 py-1 text-[11px] font-bold text-[#c7f15c]">+18.4%</span></div>
-                            <p class="mt-2 text-xs text-[#9ec1ad]">+ RM 440.20 from last month</p>
-                            <div class="mt-7 h-24"><svg viewBox="0 0 500 100" class="h-full w-full" fill="none" preserveAspectRatio="none" aria-hidden="true"><path d="M0 82C32 82 39 71 66 76S103 61 136 69S176 48 212 57S250 38 287 47S326 60 357 35S401 44 432 23S475 27 500 5" stroke="#c7f15c" stroke-width="4" stroke-linecap="round"/><path d="M0 82C32 82 39 71 66 76S103 61 136 69S176 48 212 57S250 38 287 47S326 60 357 35S401 44 432 23S475 27 500 5V100H0Z" fill="url(#snapshotFill)" opacity=".23"/><defs><linearGradient id="snapshotFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#c7f15c"/><stop offset="1" stop-color="#c7f15c" stop-opacity="0"/></linearGradient></defs></svg></div>
-                        </div>
-                        <div class="grid grid-cols-3 gap-3 border-t border-white/10 pt-5"><div><p class="text-[11px] text-[#9ec1ad]">Clicks</p><p class="mt-1 text-lg font-semibold">4,260</p></div><div><p class="text-[11px] text-[#9ec1ad]">Conversions</p><p class="mt-1 text-lg font-semibold">312</p></div><div><p class="text-[11px] text-[#9ec1ad]">Rate</p><p class="mt-1 text-lg font-semibold">7.3%</p></div></div>
-                        <div class="mt-5 flex items-center gap-3 rounded-2xl bg-[#1d4937] p-3"><span class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c7f15c] text-lg font-black text-[#0a2921]">ϟ</span><div><p class="text-[11px] text-[#9ec1ad]">Last conversion</p><p class="text-sm font-bold text-[#c7f15c]">+ RM 48.20 <span class="font-normal text-[#a9c7b5]">· 12 minutes ago</span></p></div></div>
+                        <span class="home-live"><i></i> Sample</span>
                     </div>
-                    <div class="absolute -bottom-6 -left-3 hidden rounded-2xl border border-[#d9e4d4] bg-white/95 px-4 py-3 shadow-xl sm:block lg:-left-10"><p class="eyebrow">A brighter tomorrow</p><p class="mt-1 text-sm font-bold text-[#0a2921]">Good people share good things.</p></div>
+
+                    <div class="home-snapshot__earnings">
+                        <p class="home-snapshot__label">Total earnings this month</p>
+                        <div class="home-snapshot__amount">RM 2,840<span>.60</span><b>+18.4%</b></div>
+                        <p class="home-snapshot__change">+ RM 442.20 from last month</p>
+                    </div>
+
+                    <div class="home-chart" aria-label="Earnings rose from January to June">
+                        <svg viewBox="0 0 500 120" preserveAspectRatio="none" role="img" aria-hidden="true">
+                            <defs><linearGradient id="home-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9ef53" stop-opacity=".28"/><stop offset="1" stop-color="#b9ef53" stop-opacity="0"/></linearGradient></defs>
+                            <path class="home-chart__grid" d="M0 25H500M0 67H500M0 108H500" />
+                            <path class="home-chart__area" d="M0 91 48 84 72 77 105 60 142 67 183 67 205 61 242 65 279 42 315 27 359 37 390 44 425 22 457 28 500 12V112H0Z" />
+                            <path class="home-chart__line" d="M0 91 48 84 72 77 105 60 142 67 183 67 205 61 242 65 279 42 315 27 359 37 390 44 425 22 457 28 500 12" />
+                            <circle cx="0" cy="91" r="4"/><circle cx="105" cy="60" r="4"/><circle cx="315" cy="27" r="4"/><circle cx="500" cy="12" r="4"/>
+                        </svg>
+                        <div class="home-chart__months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span></div>
+                    </div>
+
+                    <div class="home-snapshot__stats">
+                        <div><span>Clicks</span><strong>4,260</strong></div>
+                        <div><span>Conversions</span><strong>312</strong></div>
+                        <div><span>Rate</span><strong>7.3%</strong></div>
+                    </div>
+
+                    <div class="home-conversion">
+                        <span class="home-conversion__avatar" aria-hidden="true"></span>
+                        <div><span>Last conversion</span><strong>+ RM 48.20 <small>· 12 minutes ago</small></strong><p>“Good people share good things.”</p></div>
+                    </div>
+                </aside>
+            </div>
+
+            <p class="home-hero__note" aria-hidden="true">More<br>good things<br>together.</p>
+        </section>
+
+        <section class="home-community" aria-label="Rizq community in numbers">
+            <div class="home-community__inner">
+                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">♟</span><p><strong>{{ number_format($earnerCount) }}</strong><small>active earners</small></p></div>
+                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">▤</span><p><strong>RM {{ number_format($earningsMinor / 100, 2) }}</strong><small>in earnings generated</small></p></div>
+                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">◎</span><p><strong>{{ number_format($offerCount) }}</strong><small>live offers</small></p></div>
+            </div>
+        </section>
+
+        <section id="how-it-works" class="home-how" aria-labelledby="how-title">
+            <div class="home-how__inner">
+                <div class="home-how__intro">
+                    <div>
+                        <p class="home-eyebrow">How it works</p>
+                        <h2 id="how-title">Four simple steps to a more<br><span>meaningful income.</span></h2>
+                    </div>
+                    <p>Rizq makes it easy to earn from what you already share. No complex setup. Just authentic recommendations.</p>
+                </div>
+
+                <div class="home-steps">
+                    <article class="home-step-card">
+                        <div class="home-step-card__photo home-step-card__photo--one" aria-hidden="true"></div><span class="home-step-card__number">01</span><span class="home-step-card__icon" aria-hidden="true">♙</span>
+                        <div class="home-step-card__body"><h3>Join in minutes</h3><p>Create your free account and get a personal earning link instantly.</p></div>
+                    </article>
+                    <article class="home-step-card">
+                        <div class="home-step-card__photo home-step-card__photo--two" aria-hidden="true"></div><span class="home-step-card__number">02</span><span class="home-step-card__icon" aria-hidden="true">↗</span>
+                        <div class="home-step-card__body"><h3>Share what you love</h3><p>Share our links with your audience — on social media, blogs, or anywhere.</p></div>
+                    </article>
+                    <article class="home-step-card">
+                        <div class="home-step-card__photo home-step-card__photo--three" aria-hidden="true"></div><span class="home-step-card__number">03</span><span class="home-step-card__icon" aria-hidden="true">▮</span>
+                        <div class="home-step-card__body"><h3>Track your progress</h3><p>See clicks, conversions, and earnings in real time from your dashboard.</p></div>
+                    </article>
+                    <article class="home-step-card">
+                        <div class="home-step-card__photo home-step-card__photo--four" aria-hidden="true"></div><span class="home-step-card__number">04</span><span class="home-step-card__icon" aria-hidden="true">▣</span>
+                        <div class="home-step-card__body"><h3>Get paid</h3><p>Withdraw your earnings securely and grow your income over time.</p></div>
+                    </article>
                 </div>
             </div>
-            <div class="hero-script" aria-hidden="true">More<br>opportunity<br>together.</div>
         </section>
 
-        <section class="border-y border-[#dbe6dc] bg-white/60">
-            <div class="mx-auto grid max-w-[1440px] gap-6 px-5 py-7 sm:grid-cols-3 sm:px-8 lg:grid-cols-[1.1fr_1.1fr_1.1fr_2fr] lg:px-12">
-                <div class="community-stat"><span class="stat-icon">♧</span><div><strong>2,400+</strong><span>active earners</span></div></div>
-                <div class="community-stat"><span class="stat-icon">▥</span><div><strong>RM 1M+</strong><span>in earnings generated</span></div></div>
-                <div class="community-stat"><span class="stat-icon">◎</span><div><strong>30+</strong><span>countries</span></div></div>
-                <div class="hidden items-center justify-between border-l border-[#dbe6dc] pl-8 lg:flex"><p class="eyebrow">Featured in</p><div class="flex items-center gap-5 text-sm font-bold text-[#80988c]"><span>Product Hunt</span><span>Indie Hackers</span><span>Creator Economy</span></div></div>
+        <section id="earnings" class="home-calculator-section" aria-labelledby="potential-title">
+            <div class="home-calculator">
+                <div class="home-calculator__intro">
+                    <p class="home-eyebrow">Your potential</p>
+                    <h2 id="potential-title">See what’s<br><span>possible.</span></h2>
+                    <p>Use the calculator to explore your potential earnings. Real programs. Real outcomes.</p>
+                </div>
+
+                <div class="home-calculator__controls">
+                    <div class="home-calculator__inputs">
+                        <label for="monthly-referrals"><span>Monthly referrals</span><div class="home-range-row"><input id="monthly-referrals" name="monthlyReferrals" type="range" min="5" max="100" step="5" wire:model.live="monthlyReferrals"><output>{{ $monthlyReferrals }}</output></div></label>
+                        <label for="average-order-value"><span>Average order value</span><div class="home-value-input"><input id="average-order-value" name="averageOrderValue" type="number" min="25" max="2000" wire:model.live="averageOrderValue"><small>MYR</small></div></label>
+                    </div>
+                    <div class="home-calculator__result"><div><span>Estimated monthly earnings</span><strong>{{ $estimatedEarnings }}</strong></div><small>↑ up to 10%</small></div>
+                    <p class="home-calculator__note" aria-hidden="true">Small steps<br>&amp; a brighter you <span>↶</span></p>
+                </div>
             </div>
         </section>
 
-        <section id="how-it-works" class="mx-auto max-w-[1440px] px-5 py-20 sm:px-8 lg:px-12 lg:py-28">
-            <div class="flex flex-col justify-between gap-6 lg:flex-row lg:items-end"><div><p class="eyebrow">How it works</p><h2 class="mt-4 max-w-xl font-display text-5xl leading-[0.9] tracking-[-0.07em] sm:text-6xl">Four simple steps<br>to a more <span class="text-[#4b855d]">meaningful income.</span></h2></div><p class="max-w-sm text-sm leading-6 text-[#78988a]">Rizq makes it easy to earn from what you already share. No complex setup. Just authentic recommendations.</p></div>
-            <div class="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div class="step-card"><div class="flex items-start justify-between"><span class="step-number">01</span><span class="step-icon">♙</span></div><h3>Join in minutes</h3><p>Create your free account and get a personal earning link instantly.</p></div>
-                <div class="step-card"><div class="flex items-start justify-between"><span class="step-number">02</span><span class="step-icon">↗</span></div><h3>Share what you love</h3><p>Share your links with your audience — on social media, blogs, or anywhere.</p></div>
-                <div class="step-card"><div class="flex items-start justify-between"><span class="step-number">03</span><span class="step-icon">▥</span></div><h3>Track your progress</h3><p>See clicks, conversions, and earnings in real time from your dashboard.</p></div>
-                <div class="step-card"><div class="flex items-start justify-between"><span class="step-number">04</span><span class="step-icon">▣</span></div><h3>Get paid</h3><p>Withdraw your earnings securely and grow your income over time.</p></div>
-            </div>
-        </section>
+        <section id="programs" class="home-programs" aria-labelledby="programs-title">
+            <div class="home-programs__inner">
+                <div class="home-programs__heading">
+                    <div><p class="home-eyebrow">Featured offers</p><h2 id="programs-title">Start with something<br><span>worth sharing.</span></h2></div>
+                    <a href="{{ route('marketplace') }}">Explore all offers <span aria-hidden="true">→</span></a>
+                </div>
 
-        <section id="earnings" class="mx-auto max-w-[1440px] px-5 pb-20 sm:px-8 lg:px-12 lg:pb-28">
-            <div class="overflow-hidden rounded-[2rem] border border-[#cfe1bd] bg-[#e7f8bd] lg:grid lg:grid-cols-[0.88fr_1.12fr]">
-                <div class="p-7 sm:p-10 lg:p-14"><p class="eyebrow text-[#52764e]">Your potential</p><h2 class="mt-4 max-w-md font-display text-5xl leading-[0.9] tracking-[-0.07em]">See what’s<br><span class="text-[#4b855d]">possible.</span></h2><p class="mt-6 max-w-md text-sm leading-6 text-[#52764e]">Use the calculator to explore your potential earnings. Real programs. Real outcomes.</p></div>
-                <div class="bg-[#f9fbf4] p-7 sm:p-10 lg:p-14"><div class="grid gap-8 sm:grid-cols-2"><label class="block"><span class="field-label">Monthly referrals</span><div class="mt-5 flex items-center gap-4"><input type="range" min="5" max="100" step="5" wire:model.live="monthlyReferrals" class="w-full accent-[#4b855d]"><span class="flex h-9 min-w-10 items-center justify-center rounded-xl border border-[#d8e4d2] bg-white px-2 text-sm font-bold">{{ $monthlyReferrals }}</span></div></label><label class="block"><span class="field-label">Average order value</span><div class="relative mt-4"><input type="number" min="25" max="2000" wire:model.live="averageOrderValue" class="form-input mt-0 pr-16" aria-label="Average order value"><span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#91a99a]">MYR</span></div></label></div><div class="mt-10 flex flex-col gap-3 border-t border-[#dbe6dc] pt-7 sm:flex-row sm:items-end sm:justify-between"><div><p class="field-label">Estimated monthly earnings</p><p class="mt-2 font-display text-5xl tracking-[-0.07em] text-[#315f43]">{{ $estimatedEarnings }}</p></div><span class="w-fit rounded-full bg-[#e6f7c8] px-3 py-1 text-xs font-bold text-[#52764e]">at 10%</span></div></div>
-            </div>
-        </section>
-
-        <section id="programs" class="bg-[#082d25] text-[#f5f8ed]">
-            <div class="mx-auto max-w-[1440px] px-5 py-20 sm:px-8 lg:px-12 lg:py-28">
-                <div class="flex flex-col justify-between gap-6 sm:flex-row sm:items-end"><div><p class="eyebrow text-[#b9ef53]">Featured programs</p><h2 class="mt-4 font-display text-5xl leading-[0.9] tracking-[-0.07em] sm:text-6xl">Start with something<br><span class="text-[#b9ef53]">worth sharing.</span></h2></div><a href="{{ route('register') }}" class="text-sm font-bold text-[#b9ef53]">Explore all programs <span class="ml-2">→</span></a></div>
-                <div class="mt-11 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    @forelse($programs as $program)
-                        <article class="dark-program-card"><div class="flex items-start justify-between"><span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e7f8bd] text-xl font-black text-[#315f43]">{{ mb_strtoupper(mb_substr($program->name, 0, 1)) }}</span><span class="rounded-full bg-[#1d503b] px-3 py-1 text-xs font-bold text-[#b9ef53]">{{ number_format($program->default_commission_rate_basis_points / 100, 0) }}% commission</span></div><h3 class="mt-7 text-xl font-bold">{{ $program->name }}</h3><p class="mt-3 min-h-14 text-sm leading-6 text-[#a7c5b6]">{{ $program->description }}</p><div class="mt-7 flex items-center justify-between border-t border-white/10 pt-4 text-xs text-[#9ec1ad]"><span>{{ $program->cookie_lifetime_days }} day tracking window</span><a href="{{ route('register') }}" class="font-bold text-[#b9ef53]">View offer <span class="ml-1">→</span></a></div></article>
+                <div class="home-program-grid">
+                    @forelse ($featuredOffers as $featuredOffer)
+                        <article class="home-program-card">
+                            <div class="home-program-card__photo home-program-card__photo--{{ ['one', 'two', 'three', 'four'][$loop->index % 4] }}"><span class="home-commission">{{ $featuredOffer->rate_base_bp !== null ? rtrim(rtrim(number_format($featuredOffer->rate_base_bp / 100, 2), '0'), '.').'% commission' : 'RM '.number_format(($featuredOffer->rate_fixed_minor ?? 0) / 100, 2).' / sale' }}</span><span class="home-brand-logo" aria-hidden="true">{{ mb_strtoupper(mb_substr($featuredOffer->site?->name ?? $featuredOffer->name, 0, 1)) }}</span></div>
+                            <div class="home-program-card__body"><h3>{{ $featuredOffer->name }}</h3><p>{{ Str::words($featuredOffer->description ?? '', 10) }}</p><div><span>{{ $featuredOffer->cookie_days }} day tracking window</span><a href="{{ route('marketplace') }}">View offer <b>→</b></a></div></div>
+                        </article>
                     @empty
-                        <div class="rounded-3xl border border-white/10 p-6 text-[#a7c5b6]">New programs are being curated now. Join the waitlist to be first in.</div>
+                        <p class="home-program-grid__empty">Fresh offers are being added — create a free account and explore the marketplace.</p>
                     @endforelse
                 </div>
             </div>
         </section>
 
-        <section id="trust" class="mx-auto grid max-w-[1440px] gap-4 px-5 py-20 sm:px-8 lg:grid-cols-[1fr_1fr] lg:px-12 lg:py-28">
-            <div class="trust-quote"><p class="font-display text-3xl leading-[0.98] tracking-[-0.05em] sm:text-4xl">“Rizq has been a game changer for our community. It’s simple, transparent, and actually aligned with our values.”</p><div class="mt-10 flex items-center gap-3"><span class="avatar avatar-sage h-11 w-11 border-[#315f43]">A</span><div><p class="text-sm font-bold">Amir Iskandar</p><p class="text-xs text-[#9ec1ad]">Creator &amp; Community Builder</p></div><span class="ml-auto text-[#c7f15c]">★★★★★</span></div><span class="trust-stamp">Real people<br>real stories<br>real Rizq</span></div>
-            <div class="trust-panel"><p class="eyebrow">A platform built on trust</p><h2 class="mt-4 font-display text-5xl leading-[0.9] tracking-[-0.07em]">More than earnings.<br><span class="text-[#4b855d]">A better way forward.</span></h2><p class="mt-6 max-w-lg text-sm leading-6 text-[#78988a]">Rizq is built for a more open, transparent, and sustainable creator economy — where people earn from what they genuinely recommend.</p><a href="{{ route('register') }}" class="lime-button mt-8">Join Rizq today <span>→</span></a><div class="mt-10 grid gap-4 sm:grid-cols-2"><div class="trust-item"><span>◉</span><div><strong>Transparent tracking</strong><p>See every click, conversion and payout.</p></div></div><div class="trust-item"><span>♡</span><div><strong>Curated programs</strong><p>Partner with quality brands and tools.</p></div></div><div class="trust-item"><span>▣</span><div><strong>Reliable payouts</strong><p>Get paid securely, on time.</p></div></div><div class="trust-item"><span>◎</span><div><strong>A meaningful internet</strong><p>Real recommendations. Real value.</p></div></div></div></div>
+        <section id="trust" class="home-trust" aria-label="Our community and values">
+            <div class="home-trust__grid home-trust__grid--solo">
+                <article class="home-trust-panel">
+                    <p class="home-eyebrow">A platform built on trust</p>
+                    <h2>More than earnings.<br><span>A better way forward.</span></h2>
+                    <p class="home-trust-panel__intro">Rizq is built for a more open, transparent, and sustainable creator economy — where people earn from what they genuinely recommend.</p>
+                    <div class="home-trust-items">
+                        <div><i>▣</i><p><strong>Transparent tracking</strong><small>See every click, conversion and payout.</small></p></div>
+                        <div><i>♡</i><p><strong>Curated programs</strong><small>Partner with quality brands and tools.</small></p></div>
+                        <div><i>♧</i><p><strong>Reliable payouts</strong><small>Get paid securely, on time.</small></p></div>
+                        <div><i>◩</i><p><strong>A meaningful internet</strong><small>Real recommendations. Real value.</small></p></div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section class="home-join" aria-labelledby="join-title">
+            <div class="home-join__inner">
+                <div><p class="home-eyebrow">Join a brighter tomorrow</p><h2 id="join-title">Good people share good things.<br><span>Let’s grow together.</span></h2></div>
+                <p>Be part of a growing network turning recommendations into real opportunities.</p>
+                <a href="{{ route('register') }}" class="home-account-button home-account-button--large">Create your free account <span aria-hidden="true">→</span></a>
+            </div>
         </section>
     </main>
 
-    <section class="bg-[#082d25] text-[#f5f8ed]"><div class="mx-auto flex max-w-[1440px] flex-col gap-8 px-5 py-12 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-12"><div><p class="eyebrow text-[#b9ef53]">Join a brighter tomorrow</p><h2 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">Good people share good things.<br><span class="text-[#b9ef53]">Let’s grow together.</span></h2></div><div class="flex flex-col gap-4 sm:flex-row sm:items-center"><p class="max-w-xs text-sm leading-6 text-[#a7c5b6]">Be part of a global network turning recommendations into real opportunities.</p><a href="{{ route('register') }}" class="lime-button">Create your free account <span>→</span></a></div></div></section>
-
-    <footer class="mx-auto flex max-w-[1440px] flex-col gap-5 px-5 py-7 text-sm text-[#78988a] sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12"><a href="{{ route('home') }}" class="flex items-center gap-2 font-bold text-[#0a2921]"><span class="brand-mark h-7 w-7 text-[10px]">R</span>Rizq</a><span>© {{ date('Y') }} Rizq. All rights reserved.</span><div class="flex flex-wrap gap-5"><a href="{{ route('login') }}" class="hover:text-[#0a2921]">Log in</a><a href="{{ route('register') }}" class="hover:text-[#0a2921]">Create account</a><a href="#" class="hover:text-[#0a2921]">Privacy</a><a href="#" class="hover:text-[#0a2921]">Contact</a></div></footer>
+    <footer class="home-footer">
+        <a href="{{ route('home') }}" class="home-footer__brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 16.3c8.4-.3 14-4.4 18.2-12.1 2 10.6-2.1 19.8-10.4 21.8C7.5 27.2 4.2 22.4 5 16.3Z" fill="currentColor"/><path d="M9.5 24.2 23 8.1" fill="none" stroke="#082d25" stroke-linecap="round" stroke-width="1.4"/></svg>Rizq</a>
+        <span class="home-footer__copyright">© {{ date('Y') }} Rizq. All rights reserved.</span>
+        <nav class="home-footer__links" aria-label="Footer navigation"><a href="{{ route('login') }}">Log in</a><a href="{{ route('register') }}">Create account</a><a href="{{ route('marketplace') }}">Marketplace</a></nav>
+        <p class="home-footer__note">A kinder,<br>brighter internet<br>together.</p>
+    </footer>
 </div>

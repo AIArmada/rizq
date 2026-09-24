@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Models\AffiliateSite;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -15,11 +17,19 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response(): void
     {
+        $site = AffiliateSite::factory()->verified()->create();
+        AffiliateOffer::factory()->published()->forSite($site)->create(['name' => 'Homepage Test Offer']);
+
         $response = $this->get('/');
 
         $response->assertOk()
             ->assertSee('Turn what you')
-            ->assertSee('Create your free account');
+            ->assertSee('A fairer, brighter tomorrow')
+            ->assertSee('Four simple steps to a more')
+            ->assertSee('Homepage Test Offer')
+            ->assertSee('Create your free account')
+            ->assertDontSee('Shopee')
+            ->assertDontSee('2,400+');
     }
 
     public function test_authenticated_dashboard_uses_the_responsive_workspace_shell(): void

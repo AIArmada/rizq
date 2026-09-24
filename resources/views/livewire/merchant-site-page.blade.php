@@ -23,8 +23,8 @@
             <div><dt class="field-label">Catalog token</dt><dd class="text-sm {{ $integration['token_set'] ? 'text-[#315f43]' : 'text-[#8a2a2a]' }}">{{ $integration['token_set'] ? 'Set — used as the Bearer token.' : 'Not set — postbacks will be rejected.' }}</dd></div>
         </dl>
         <div class="mt-5 grid gap-5">
-            <div><label class="field-label" for="catalog_url">Catalog URL</label><input id="catalog_url" type="url" wire:model="catalog_url" class="form-input font-mono" placeholder="https://example.com/api/catalog"></div>
-            <div><label class="field-label" for="catalog_token">New catalog token <span class="font-normal normal-case tracking-normal text-[#9ab8aa]">(leave blank to keep)</span></label><input id="catalog_token" type="password" wire:model="catalog_token" class="form-input font-mono" placeholder="••••••••" autocomplete="new-password"></div>
+            <div><label class="field-label" for="catalog_url">Catalog URL</label><input id="catalog_url" type="url" wire:model.blur="catalog_url" class="form-input font-mono" placeholder="https://example.com/api/catalog"></div>
+            <div><label class="field-label" for="catalog_token">New catalog token <span class="font-normal normal-case tracking-normal text-[#9ab8aa]">(leave blank to keep)</span></label><input id="catalog_token" type="password" wire:model.blur="catalog_token" class="form-input font-mono" placeholder="••••••••" autocomplete="new-password"></div>
             <div><button wire:click="saveIntegration" class="lime-button">Save integration <span>→</span></button></div>
         </div>
     </section>
@@ -54,15 +54,15 @@
             <h2 class="text-lg font-bold">Submit a new offer</h2>
             <p class="mt-1 text-sm text-[#78988a]">Submitted as a draft — the network team publishes it after review.</p>
             <div class="mt-5 grid gap-5">
-                <div><label class="field-label" for="offer_name">Offer name</label><input id="offer_name" type="text" wire:model="offer_name" class="form-input" placeholder="5G Booster Launch Deal"></div>
-                <div><label class="field-label" for="offer_description">Description</label><textarea id="offer_description" wire:model="offer_description" class="form-input" rows="2"></textarea></div>
-                <div><label class="field-label" for="offer_landing_url">Landing URL</label><input id="offer_landing_url" type="url" wire:model="offer_landing_url" class="form-input font-mono" placeholder="https://example.com/deal"></div>
+                <div><label class="field-label" for="offer_name">Offer name</label><input id="offer_name" type="text" wire:model.blur="offer_name" class="form-input" placeholder="5G Booster Launch Deal"></div>
+                <div><label class="field-label" for="offer_description">Description</label><textarea id="offer_description" wire:model.blur="offer_description" class="form-input" rows="2"></textarea></div>
+                <div><label class="field-label" for="offer_landing_url">Landing URL</label><input id="offer_landing_url" type="url" wire:model.blur="offer_landing_url" class="form-input font-mono" placeholder="https://example.com/deal"></div>
                 <div class="grid gap-5 sm:grid-cols-3">
-                    <div><label class="field-label" for="offer_rate_base_bp">Rate (bp)</label><input id="offer_rate_base_bp" type="number" wire:model="offer_rate_base_bp" class="form-input" placeholder="1500"></div>
-                    <div><label class="field-label" for="offer_currency">Currency</label><input id="offer_currency" type="text" wire:model="offer_currency" class="form-input" maxlength="3"></div>
-                    <div><label class="field-label" for="offer_cookie_days">Cookie days</label><input id="offer_cookie_days" type="number" wire:model="offer_cookie_days" class="form-input"></div>
+                    <div><label class="field-label" for="offer_rate_base_bp">Rate (bp)</label><input id="offer_rate_base_bp" type="number" wire:model.blur="offer_rate_base_bp" class="form-input" placeholder="1500"></div>
+                    <div><label class="field-label" for="offer_currency">Currency</label><input id="offer_currency" type="text" wire:model.blur="offer_currency" class="form-input" maxlength="3"></div>
+                    <div><label class="field-label" for="offer_cookie_days">Cookie days</label><input id="offer_cookie_days" type="number" wire:model.blur="offer_cookie_days" class="form-input"></div>
                 </div>
-                <label class="flex items-center gap-2 text-sm text-[#587267]"><input type="checkbox" wire:model="offer_requires_approval" class="h-4 w-4 rounded border-[#b9ccb9]"> Manually review affiliate applications</label>
+                <label class="flex items-center gap-2 text-sm text-[#587267]"><input type="checkbox" wire:model.blur="offer_requires_approval" class="h-4 w-4 rounded border-[#b9ccb9]"> Manually review affiliate applications</label>
                 <div><button wire:click="submitOffer" class="lime-button">Submit for review <span>→</span></button></div>
             </div>
         </section>

@@ -15,7 +15,7 @@
         {"type": "path", "url": "../commerce/packages/filament-affiliate-network", "options": {"symlink": true, "versions": {"aiarmada/filament-affiliate-network": "dev-main"}}}
     ],
     "require": {
-        "php": "^8.3",
+        "php": "^8.4",
         "aiarmada/affiliate-network": "dev-main",
         "aiarmada/affiliates": "dev-main",
         "aiarmada/filament-affiliate-network": "dev-main",

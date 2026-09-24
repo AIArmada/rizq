@@ -191,10 +191,10 @@ class DatabaseSeeder extends Seeder
         }
 
         foreach ($offers as $offer) {
-            $application = app(OfferManagementService::class)->applyForOffer($offer, $nadiyaAffiliate, 'Seeded demo access.');
+            $application = app(OfferManagementService::class)->applyForOffer($offer, (string) $nadiyaAffiliate->getKey(), 'Seeded demo access.');
 
             if (! AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->where('affiliate_id', $nadiyaAffiliate->getKey())->exists()) {
-                $networkLink = $offerLinks->createLink($offer, $nadiyaAffiliate, ['sub_id' => 'seed']);
+                $networkLink = $offerLinks->createLink($offer, (string) $nadiyaAffiliate->getKey(), ['sub_id' => 'seed']);
                 $networkLink->update(['clicks' => random_int(42, 180), 'conversions' => random_int(2, 8), 'revenue' => random_int(25000, 90000)]);
             }
         }

@@ -15,17 +15,17 @@ use Throwable;
 
 final class AffiliateDashboardPage extends Component
 {
-    public string $activeSection = 'overview';
-
     public string $programSearch = '';
 
     public string $offerSearch = '';
 
-    public string $linkDestination = 'https://example.com/';
+    public string $linkDestination = '';
 
-    public string $linkCampaign = 'my-first-campaign';
+    public string $linkCampaign = '';
 
     public string $linkProgramId = '';
+
+    public int $trendDays = 7;
 
     public ?string $createdLink = null;
 
@@ -113,15 +113,6 @@ final class AffiliateDashboardPage extends Component
         }
     }
 
-    public function logout(): void
-    {
-        Auth::logout();
-        request()->session()->invalidate();
-        request()->session()->regenerateToken();
-
-        $this->redirect(route('home'), navigate: true);
-    }
-
     public function render(): mixed
     {
         $accounts = app(AffiliateAccountService::class);
@@ -132,10 +123,13 @@ final class AffiliateDashboardPage extends Component
 
         abort_unless($affiliate !== null, 500, 'Affiliate account is not available.');
 
+        $trendDays = in_array($this->trendDays, [7, 30], true) ? $this->trendDays : 7;
+
         return view('livewire.affiliate-dashboard-page', [
             'affiliate' => $affiliate,
             'summary' => $dashboard->summary($affiliate),
-            'trend' => $dashboard->earningsTrend($affiliate),
+            'trend' => $dashboard->earningsTrend($affiliate, $trendDays),
+            'trendDays' => $trendDays,
             'recentConversions' => $dashboard->recentConversions($affiliate),
             'links' => $dashboard->links($affiliate),
             'programs' => $marketplace->publicPrograms($this->programSearch),

@@ -197,7 +197,7 @@ final class AffiliateMerchantService
         $prefix = mb_trim((string) config('affiliate-network.postbacks.prefix', 'api/affiliate-network'), '/');
 
         return [
-            'postback_url' => rtrim((string) config('app.url'), '/') . '/' . $prefix . '/conversions',
+            'postback_url' => rtrim((string) config('app.url'), '/').'/'.$prefix.'/conversions',
             'site_identifier' => $site->domain,
             'token_set' => ! empty($site->catalog_token_encrypted),
             'catalog_url' => $site->catalog_url,

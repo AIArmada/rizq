@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "05b4bc9d84783e752b4dc0f88c38d9b8",
+    "content-hash": "853f37f872fc9998bb377e560d08d386",
     "packages": [
         {
             "name": "aiarmada/affiliate-network",
@@ -12,15 +12,15 @@
             "dist": {
                 "type": "path",
                 "url": "../commerce/packages/affiliate-network",
-                "reference": "5771899a7dbf62c6ed51c97b532ce0c7d10dedb7"
+                "reference": "ae44d03fe20ce61aa8782c01444e789c6beb8884"
             },
             "require": {
-                "aiarmada/affiliates": "self.version",
                 "aiarmada/commerce-support": "self.version",
                 "aiarmada/contacting": "self.version",
                 "php": "^8.4"
             },
             "suggest": {
+                "aiarmada/affiliates": "Local adapters for affiliate identity, conversion ledger, core programs, and catalog sync.",
                 "aiarmada/orders": "Optional integration"
             },
             "type": "library",
@@ -40,7 +40,7 @@
             "license": [
                 "MIT"
             ],
-            "description": "Multi-merchant affiliate network and marketplace extension for AIArmada affiliates.",
+            "description": "Multi-merchant affiliate network and marketplace. Runs standalone; pair with AIArmada affiliates for local identity, ledger, and programs.",
             "homepage": "https://github.com/aiarmada/commerce",
             "support": {
                 "issues": "https://github.com/aiarmada/commerce/issues",
@@ -57,7 +57,7 @@
             "dist": {
                 "type": "path",
                 "url": "../commerce/packages/affiliates",
-                "reference": "9c4bf3dbf2654891906968cbcb67819ba126affc"
+                "reference": "51267f1f8f1cb0aed41a1ce1fd70f6d27e1e6f48"
             },
             "require": {
                 "aiarmada/commerce-support": "self.version",
@@ -66,6 +66,7 @@
                 "spatie/laravel-settings": "^3.9.0"
             },
             "suggest": {
+                "aiarmada/affiliate-network": "Binds the network seam adapters (identity, ledger, programs, local catalog).",
                 "aiarmada/cart": "Enables cart level attribution helpers and conversion tracking",
                 "aiarmada/orders": "Optional integration",
                 "aiarmada/vouchers": "Auto associates affiliate codes with voucher campaigns"
@@ -269,16 +270,16 @@
             "dist": {
                 "type": "path",
                 "url": "../commerce/packages/filament-affiliate-network",
-                "reference": "8ee351937e0ef19586a78af454a09f9520ae9f53"
+                "reference": "06e36f9e0edeeaa4ef6053a3b5f28ff02c9dd690"
             },
             "require": {
                 "aiarmada/affiliate-network": "self.version",
-                "aiarmada/affiliates": "self.version",
                 "aiarmada/commerce-support": "self.version",
                 "filament/filament": "^5.8.1",
                 "php": "^8.4"
             },
             "suggest": {
+                "aiarmada/affiliates": "Local adapters for affiliate identity, ledger, and programs in the network UI.",
                 "aiarmada/filament-affiliates": "Optional integration"
             },
             "type": "library",
@@ -14705,7 +14706,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.3"
+        "php": "^8.4"
     },
     "platform-dev": {},
     "plugin-api-version": "2.9.0"

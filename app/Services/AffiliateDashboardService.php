@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Services\OfferLinkService;
 use AIArmada\Affiliates\Models\Affiliate;
 use AIArmada\Affiliates\Models\AffiliateConversion;
 use AIArmada\Affiliates\Models\AffiliateLink;
@@ -16,7 +17,7 @@ use Illuminate\Support\Collection;
 final class AffiliateDashboardService
 {
     /**
-     * @return array<string, int|float|string>
+     * @return array<string, int|float|string|null>
      */
     public function summary(Affiliate $affiliate): array
     {
@@ -31,6 +32,13 @@ final class AffiliateDashboardService
         $conversionCount = (int) (clone $conversions)->count();
         $revenue = (int) (clone $conversions)->sum('value_minor');
 
+        $monthStart = now()->startOfMonth();
+        $lastMonthStart = now()->subMonthNoOverflow()->startOfMonth();
+        $monthEarnings = (int) (clone $conversions)->where('occurred_at', '>=', $monthStart)->sum('commission_minor');
+        $lastMonthEarnings = (int) (clone $conversions)->where('occurred_at', '>=', $lastMonthStart)->where('occurred_at', '<', $monthStart)->sum('commission_minor');
+        $monthConversions = (int) (clone $conversions)->where('occurred_at', '>=', $monthStart)->count();
+        $lastMonthConversions = (int) (clone $conversions)->where('occurred_at', '>=', $lastMonthStart)->where('occurred_at', '<', $monthStart)->count();
+
         return [
             'available' => $this->money((int) ($balance?->available_minor ?? 0), $affiliate->currency),
             'holding' => $this->money((int) ($balance?->holding_minor ?? 0), $affiliate->currency),
@@ -43,7 +51,20 @@ final class AffiliateDashboardService
             'revenue' => $this->money($revenue, $affiliate->currency),
             'conversion_rate' => $totalClicks > 0 ? round(($conversionCount / $totalClicks) * 100, 1) : 0.0,
             'payout_threshold' => $this->money((int) ($balance?->minimum_payout_minor ?? config('affiliates.payouts.minimum_amount', 5000)), $affiliate->currency),
+            'month_earnings' => $this->money($monthEarnings, $affiliate->currency),
+            'earnings_mom' => self::percentChange($lastMonthEarnings, $monthEarnings),
+            'month_conversions' => $monthConversions,
+            'conversions_mom' => self::percentChange($lastMonthConversions, $monthConversions),
         ];
+    }
+
+    private static function percentChange(int $previous, int $current): ?float
+    {
+        if ($previous <= 0) {
+            return null;
+        }
+
+        return round((($current - $previous) / $previous) * 100, 1);
     }
 
     /**
@@ -85,7 +106,8 @@ final class AffiliateDashboardService
             ->map(function (AffiliateOfferLink $link): AffiliateOfferLink {
                 $link->setAttribute('link_kind', 'offer');
                 $link->setAttribute('display_name', $link->offer?->name ?? 'Marketplace offer');
-                $link->setAttribute('display_url', route('affiliate-network.redirect', ['code' => $link->code]));
+                // The redirect route requires a signature; plain route() URLs 403.
+                $link->setAttribute('display_url', app(OfferLinkService::class)->generateTrackingUrl($link));
 
                 return $link;
             });

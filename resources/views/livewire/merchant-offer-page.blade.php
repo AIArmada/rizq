@@ -17,7 +17,7 @@
 
     <section class="panel-card mt-6 max-w-2xl">
         <h2 class="text-lg font-bold">Affiliate approvals</h2>
-        <label class="mt-4 flex items-center gap-2 text-sm text-[#587267]"><input type="checkbox" wire:model="requires_approval" class="h-4 w-4 rounded border-[#b9ccb9]"> Manually review each application (off = auto-approve)</label>
+        <label class="mt-4 flex items-center gap-2 text-sm text-[#587267]"><input type="checkbox" wire:model.blur="requires_approval" class="h-4 w-4 rounded border-[#b9ccb9]"> Manually review each application (off = auto-approve)</label>
         <div class="mt-4"><button wire:click="saveApprovalMode" class="lime-button">Save approval mode <span>→</span></button></div>
     </section>
 
@@ -26,14 +26,14 @@
             <h2 class="text-lg font-bold">Edit draft</h2>
             <p class="mt-1 text-sm text-[#78988a]">Live offer terms are locked once published — contact the network team for changes.</p>
             <div class="mt-5 grid gap-5">
-                <div><label class="field-label" for="name">Name</label><input id="name" type="text" wire:model="name" class="form-input"></div>
-                <div><label class="field-label" for="description">Description</label><textarea id="description" wire:model="description" class="form-input" rows="2"></textarea></div>
-                <div><label class="field-label" for="landing_url">Landing URL</label><input id="landing_url" type="url" wire:model="landing_url" class="form-input font-mono"></div>
+                <div><label class="field-label" for="name">Name</label><input id="name" type="text" wire:model.blur="name" class="form-input"></div>
+                <div><label class="field-label" for="description">Description</label><textarea id="description" wire:model.blur="description" class="form-input" rows="2"></textarea></div>
+                <div><label class="field-label" for="landing_url">Landing URL</label><input id="landing_url" type="url" wire:model.blur="landing_url" class="form-input font-mono"></div>
                 <div class="grid gap-5 sm:grid-cols-3">
-                    <div><label class="field-label" for="rate_base_bp">Rate (bp)</label><input id="rate_base_bp" type="number" wire:model="rate_base_bp" class="form-input"></div>
-                    <div><label class="field-label" for="rate_fixed_minor">Fixed (minor)</label><input id="rate_fixed_minor" type="number" wire:model="rate_fixed_minor" class="form-input"></div>
-                    <div><label class="field-label" for="currency">Currency</label><input id="currency" type="text" wire:model="currency" class="form-input" maxlength="3"></div>
-                    <div><label class="field-label" for="cookie_days">Cookie days</label><input id="cookie_days" type="number" wire:model="cookie_days" class="form-input"></div>
+                    <div><label class="field-label" for="rate_base_bp">Rate (bp)</label><input id="rate_base_bp" type="number" wire:model.blur="rate_base_bp" class="form-input"></div>
+                    <div><label class="field-label" for="rate_fixed_minor">Fixed (minor)</label><input id="rate_fixed_minor" type="number" wire:model.blur="rate_fixed_minor" class="form-input"></div>
+                    <div><label class="field-label" for="currency">Currency</label><input id="currency" type="text" wire:model.blur="currency" class="form-input" maxlength="3"></div>
+                    <div><label class="field-label" for="cookie_days">Cookie days</label><input id="cookie_days" type="number" wire:model.blur="cookie_days" class="form-input"></div>
                 </div>
                 <div><button wire:click="saveDraft" class="lime-button">Save draft <span>→</span></button></div>
             </div>
@@ -54,7 +54,7 @@
                     <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
                         <button wire:click="approveApplication('{{ $application->id }}')" class="lime-button">Approve</button>
                         <div class="flex flex-1 gap-2">
-                            <input type="text" wire:model="rejection_reason" class="form-input mt-0" placeholder="Rejection reason (required to reject)">
+                            <input type="text" wire:model.blur="rejection_reason" class="form-input mt-0" placeholder="Rejection reason (required to reject)">
                             <button wire:click="rejectApplication('{{ $application->id }}')" class="rounded-full border border-[#c7d9c3] px-4 py-2.5 text-xs font-bold text-[#8a2a2a]">Reject</button>
                         </div>
                     </div>

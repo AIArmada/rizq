@@ -1,7 +1,10 @@
 <?php
 
+use AIArmada\AffiliateNetwork\Enums\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Services\OfferManagementService;
 use App\Livewire\MerchantDashboardPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;
@@ -112,10 +115,10 @@ test('merchant self-approves an application to their offer', function (): void {
     ]);
     $affiliate = app(AffiliateAccountService::class)->ensureForUser(User::factory()->create());
 
-    app(AIArmada\AffiliateNetwork\Services\OfferManagementService::class)
-        ->applyForOffer($offer, $affiliate, 'Please approve me.');
+    app(OfferManagementService::class)
+        ->applyForOffer($offer, (string) $affiliate->getKey(), 'Please approve me.');
 
-    $application = AIArmada\AffiliateNetwork\Models\AffiliateOfferApplication::query()
+    $application = AffiliateOfferApplication::query()
         ->where('offer_id', $offer->getKey())
         ->firstOrFail();
 
@@ -124,7 +127,7 @@ test('merchant self-approves an application to their offer', function (): void {
         ->call('approveApplication', (string) $application->getKey())
         ->assertSee('Application approved');
 
-    expect($application->fresh()->status)->toBe(AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved);
+    expect($application->fresh()->status)->toBe(ApplicationStatus::Approved);
 });
 
 test('merchant updates postback integration without exposing the token', function (): void {

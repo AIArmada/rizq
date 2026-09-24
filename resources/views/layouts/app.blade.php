@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('images/rizq-mark.svg') }}">
     <title>{{ $title ?? 'Rizq dashboard' }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
@@ -24,10 +25,10 @@
                 <p class="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.24em] text-[#779b8d]">Workspace</p>
                 <a href="{{ route('affiliate.dashboard') }}" class="sidebar-link {{ request()->routeIs('affiliate.dashboard') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">⌂</span>Overview</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('marketplace') }}" class="sidebar-link {{ request()->routeIs('marketplace') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">◈</span>Marketplace</span><span class="text-xs opacity-70">⌘</span></a>
-                <a href="{{ route('affiliate.dashboard', ['section' => 'links']) }}" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">↗</span>Your links</span><span class="text-xs opacity-70">↗</span></a>
-                <a href="{{ route('affiliate.dashboard', ['section' => 'analytics']) }}" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▥</span>Analytics</span><span class="text-xs opacity-70">↗</span></a>
-                <a href="{{ route('affiliate.dashboard', ['section' => 'payouts']) }}" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▣</span>Payouts</span><span class="text-xs opacity-70">↗</span></a>
-                <a href="{{ route('affiliate.dashboard', ['section' => 'settings']) }}" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">⚙</span>Settings</span><span class="text-xs opacity-70">↗</span></a>
+                <a href="{{ route('merchant.dashboard') }}" class="sidebar-link {{ request()->routeIs('merchant.*') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">▤</span>Merchant portal</span><span class="text-xs opacity-70">↗</span></a>
+                <a href="{{ route('affiliate.dashboard') }}#create-link" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">↗</span>Your links</span><span class="text-xs opacity-70">↗</span></a>
+                <a href="{{ route('affiliate.dashboard') }}#analytics" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▥</span>Analytics</span><span class="text-xs opacity-70">↗</span></a>
+                <a href="{{ route('affiliate.dashboard') }}#payouts" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▣</span>Payouts</span><span class="text-xs opacity-70">↗</span></a>
             </div>
 
             <div class="mt-auto space-y-5">
@@ -54,13 +55,12 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2.5 sm:gap-4">
-                    <button type="button" class="topbar-icon hidden sm:inline-flex" aria-label="Search">⌕</button>
+                    <a href="{{ route('marketplace') }}" class="topbar-icon hidden sm:inline-flex" aria-label="Search the marketplace">⌕</a>
                     @if(auth()->user()->is_admin)
                         <a href="{{ url('/admin') }}" class="hidden rounded-full border border-[#b7ccbd] px-4 py-2 text-xs font-bold text-[#31594b] transition hover:border-[#0a2921] sm:inline-flex">Operator console</a>
                     @endif
-                    <button type="button" class="topbar-icon" aria-label="Notifications">♧</button>
                     <div class="hidden items-center gap-2 sm:flex"><span class="avatar avatar-dark">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span><span class="text-xs font-semibold text-[#31594b]">{{ \Illuminate\Support\Str::of(auth()->user()->name)->explode(' ')->first() }}</span></div>
-                    <button wire:click="logout" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#1d5443] sm:px-4">Sign out</button>
+                    <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#1d5443] sm:px-4">Sign out</button></form>
                 </div>
             </header>
             <div class="px-4 py-6 sm:px-7 sm:py-8 lg:px-10 lg:py-10">

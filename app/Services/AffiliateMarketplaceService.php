@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use AIArmada\AffiliateNetwork\Enums\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Enums\OfferStatus;
 use AIArmada\AffiliateNetwork\Enums\OfferVisibility;
 use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
@@ -79,11 +80,51 @@ final class AffiliateMarketplaceService
             ->first();
     }
 
+    /**
+     * @param  iterable<string>  $programIds
+     * @return array<string, true> Joined program ids.
+     */
+    public function joinedProgramIds(Affiliate $affiliate, iterable $programIds): array
+    {
+        $ids = $programIds instanceof Collection ? $programIds->all() : [...$programIds];
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return AffiliateProgramMembership::query()
+            ->where('affiliate_id', $affiliate->getKey())
+            ->whereIn('program_id', $ids)
+            ->pluck('program_id')
+            ->mapWithKeys(fn (string $id): array => [$id => true])
+            ->all();
+    }
+
+    /**
+     * @param  iterable<string>  $offerIds
+     * @return array<string, ApplicationStatus> Application status keyed by offer id.
+     */
+    public function applicationStatuses(Affiliate $affiliate, iterable $offerIds): array
+    {
+        $ids = $offerIds instanceof Collection ? $offerIds->all() : [...$offerIds];
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return AffiliateOfferApplication::query()
+            ->where('affiliate_id', $affiliate->getKey())
+            ->whereIn('offer_id', $ids)
+            ->get(['offer_id', 'status'])
+            ->mapWithKeys(fn (AffiliateOfferApplication $application): array => [$application->offer_id => $application->status])
+            ->all();
+    }
+
     public function applyToOffer(Affiliate $affiliate, string $offerId, ?string $reason = null): AffiliateOfferApplication
     {
         $offer = $this->resolveOffer($offerId);
 
-        return $this->offers->applyForOffer($offer, $affiliate, $reason);
+        return $this->offers->applyForOffer($offer, (string) $affiliate->getKey(), $reason);
     }
 
     public function createOfferLink(Affiliate $affiliate, string $offerId, ?string $subId = null): AffiliateOfferLink
@@ -92,12 +133,12 @@ final class AffiliateMarketplaceService
         $application = AffiliateOfferApplication::query()
             ->where('affiliate_id', $affiliate->getKey())
             ->where('offer_id', $offer->getKey())
-            ->where('status', 'approved')
+            ->where('status', ApplicationStatus::Approved)
             ->first();
 
         abort_unless($application instanceof AffiliateOfferApplication, 403, 'Apply and get approved before creating a link.');
 
-        return $this->links->createLink($offer, $affiliate, [
+        return $this->links->createLink($offer, (string) $affiliate->getKey(), [
             'sub_id' => $subId,
             'metadata' => ['created_from' => 'rizq_dashboard'],
         ]);

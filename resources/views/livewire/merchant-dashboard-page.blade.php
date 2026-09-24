@@ -33,10 +33,10 @@
         <h2 class="text-lg font-bold">Register a new site</h2>
         <p class="mt-1 text-sm text-[#78988a]">Approval is manual: the network team reviews every site before it can list offers.</p>
         <div class="mt-5 grid gap-5">
-            <div><label class="field-label" for="name">Store name</label><input id="name" type="text" wire:model="name" class="form-input" placeholder="CellMaxx"></div>
-            <div><label class="field-label" for="domain">Domain</label><input id="domain" type="text" wire:model="domain" class="form-input font-mono" placeholder="cellmaxx.test"></div>
-            <div><label class="field-label" for="description">Description</label><textarea id="description" wire:model="description" class="form-input" rows="2" placeholder="What do you sell?"></textarea></div>
-            <div><label class="field-label" for="catalog_url">Catalog URL <span class="font-normal normal-case tracking-normal text-[#9ab8aa]">(optional)</span></label><input id="catalog_url" type="url" wire:model="catalog_url" class="form-input font-mono" placeholder="https://cellmaxx.test/api/catalog"></div>
+            <div><label class="field-label" for="name">Store name</label><input id="name" type="text" wire:model.blur="name" class="form-input" placeholder="CellMaxx"></div>
+            <div><label class="field-label" for="domain">Domain</label><input id="domain" type="text" wire:model.blur="domain" class="form-input font-mono" placeholder="cellmaxx.test"></div>
+            <div><label class="field-label" for="description">Description</label><textarea id="description" wire:model.blur="description" class="form-input" rows="2" placeholder="What do you sell?"></textarea></div>
+            <div><label class="field-label" for="catalog_url">Catalog URL <span class="font-normal normal-case tracking-normal text-[#9ab8aa]">(optional)</span></label><input id="catalog_url" type="url" wire:model.blur="catalog_url" class="form-input font-mono" placeholder="https://cellmaxx.test/api/catalog"></div>
             <div><button wire:click="registerSite" class="lime-button">Register site <span>→</span></button></div>
         </div>
     </section>

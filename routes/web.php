@@ -11,6 +11,7 @@ use App\Livewire\MarketplacePage;
 use App\Livewire\MerchantDashboardPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingPage::class)->name('home');
@@ -25,6 +26,16 @@ Route::middleware('guest')->group(function (): void {
 });
 
 Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', function () {
+        Auth::logout();
+
+        if (request()->hasSession()) {
+            request()->session()->invalidate();
+            request()->session()->regenerateToken();
+        }
+
+        return redirect()->route('home');
+    })->name('logout');
     Route::get('/dashboard', fn () => redirect()->route('affiliate.dashboard'))->name('dashboard');
     Route::get('/affiliate', AffiliateDashboardPage::class)->name('affiliate.dashboard');
     Route::get('/marketplace', MarketplacePage::class)->name('marketplace');
