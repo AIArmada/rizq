@@ -1,5 +1,5 @@
 <div>
-    <a href="{{ route('merchant.sites.show', $offer->site_id) }}" class="text-xs font-bold text-[#78988a]">← Back to site</a>
+    <a href="{{ route('merchant.sites.show', $offer->site_id) }}" class="text-xs font-bold text-[#5c7a6c]">← Back to site</a>
     <section class="mt-3 max-w-2xl">
         <p class="eyebrow">Merchant offer · {{ $offer->status->value }}</p>
         <h1 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">{{ $offer->name }}</h1>
@@ -12,7 +12,7 @@
         <div class="panel-card"><p class="eyebrow">Clicks</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['clicks']) }}</p></div>
         <div class="panel-card"><p class="eyebrow">Conversions</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['conversions']) }}</p></div>
         <div class="panel-card"><p class="eyebrow">Revenue (minor)</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['revenue_minor']) }}</p></div>
-        <div class="panel-card"><p class="eyebrow">Applications</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['applications']) }} <span class="text-sm font-bold text-[#78988a]">({{ number_format($stats['pending_applications']) }} pending)</span></p></div>
+        <div class="panel-card"><p class="eyebrow">Applications</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['applications']) }} <span class="text-sm font-bold text-[#5c7a6c]">({{ number_format($stats['pending_applications']) }} pending)</span></p></div>
     </section>
 
     <section class="panel-card mt-6 max-w-2xl">
@@ -24,7 +24,7 @@
     @if($offer->isDraft())
         <section class="panel-card mt-6 max-w-2xl">
             <h2 class="text-lg font-bold">Edit draft</h2>
-            <p class="mt-1 text-sm text-[#78988a]">Live offer terms are locked once published — contact the network team for changes.</p>
+            <p class="mt-1 text-sm text-[#5c7a6c]">Live offer terms are locked once published — contact the network team for changes.</p>
             <div class="mt-5 grid gap-5">
                 <div><label class="field-label" for="name">Name</label><input id="name" type="text" wire:model.blur="name" class="form-input"></div>
                 <div><label class="field-label" for="description">Description</label><textarea id="description" wire:model.blur="description" class="form-input" rows="2"></textarea></div>
@@ -47,8 +47,8 @@
                 <article wire:key="merchant-application-{{ $application->id }}" class="program-card">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <h3 class="font-bold">{{ $application->affiliate?->name ?? 'Affiliate' }} <span class="font-mono text-xs text-[#78988a]">{{ $application->affiliate?->code }}</span></h3>
-                            @if($application->reason)<p class="mt-1 text-sm text-[#78988a]">{{ $application->reason }}</p>@endif
+                            <h3 class="font-bold">{{ $application->affiliate?->name ?? 'Affiliate' }} <span class="font-mono text-xs text-[#5c7a6c]">{{ $application->affiliate?->code }}</span></h3>
+                            @if($application->reason)<p class="mt-1 text-sm text-[#5c7a6c]">{{ $application->reason }}</p>@endif
                         </div>
                     </div>
                     <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -60,7 +60,7 @@
                     </div>
                 </article>
             @empty
-                <div class="panel-card text-sm text-[#78988a]">No pending applications.</div>
+                <div class="panel-card text-sm text-[#5c7a6c]">No pending applications.</div>
             @endforelse
         </div>
     </section>

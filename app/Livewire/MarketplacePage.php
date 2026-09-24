@@ -8,12 +8,15 @@ use App\Services\AffiliateAccountService;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 final class MarketplacePage extends Component
 {
+    #[Url(as: 'search', except: '')]
     public string $search = '';
 
+    #[Url(as: 'kind', except: 'all')]
     public string $kind = 'all';
 
     public ?string $message = null;

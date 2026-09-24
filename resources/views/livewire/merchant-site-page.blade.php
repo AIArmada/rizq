@@ -1,5 +1,5 @@
 <div>
-    <a href="{{ route('merchant.dashboard') }}" class="text-xs font-bold text-[#78988a]">← All sites</a>
+    <a href="{{ route('merchant.dashboard') }}" class="text-xs font-bold text-[#5c7a6c]">← All sites</a>
     <section class="mt-3 max-w-2xl">
         <p class="eyebrow">{{ $site->domain }}</p>
         <h1 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">{{ $site->name }}</h1>
@@ -12,7 +12,7 @@
     @if($error)<div class="notice-error mt-5" role="alert"><span>!</span>{{ $error }}</div>@endif
 
     @if(!$site->isVerified())
-        <div class="panel-card mt-6 text-sm text-[#78988a]">This site is <strong>{{ $site->status }}</strong>. Offers, links, and postbacks stay disabled until the network team approves it.</div>
+        <div class="panel-card mt-6 text-sm text-[#5c7a6c]">This site is <strong>{{ $site->status }}</strong>. Offers, links, and postbacks stay disabled until the network team approves it.</div>
     @endif
 
     <section class="panel-card mt-6 max-w-2xl">
@@ -24,7 +24,7 @@
         </dl>
         <div class="mt-5 grid gap-5">
             <div><label class="field-label" for="catalog_url">Catalog URL</label><input id="catalog_url" type="url" wire:model.blur="catalog_url" class="form-input font-mono" placeholder="https://example.com/api/catalog"></div>
-            <div><label class="field-label" for="catalog_token">New catalog token <span class="font-normal normal-case tracking-normal text-[#9ab8aa]">(leave blank to keep)</span></label><input id="catalog_token" type="password" wire:model.blur="catalog_token" class="form-input font-mono" placeholder="••••••••" autocomplete="new-password"></div>
+            <div><label class="field-label" for="catalog_token">New catalog token <span class="font-normal normal-case tracking-normal text-[#6b8a79]">(leave blank to keep)</span></label><input id="catalog_token" type="password" wire:model.blur="catalog_token" class="form-input font-mono" placeholder="••••••••" autocomplete="new-password"></div>
             <div><button wire:click="saveIntegration" class="lime-button">Save integration <span>→</span></button></div>
         </div>
     </section>
@@ -36,15 +36,15 @@
                 <article wire:key="merchant-offer-{{ $offer->id }}" class="program-card flex flex-col">
                     <div class="flex items-start justify-between">
                         <h3 class="text-lg font-bold">{{ $offer->name }}</h3>
-                        <span class="rounded-full bg-[#f1f5ed] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#78988a]">{{ $offer->status->value }}</span>
+                        <span class="rounded-full bg-[#f1f5ed] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#5c7a6c]">{{ $offer->status->value }}</span>
                     </div>
-                    <p class="mt-2 text-sm text-[#78988a]">{{ $offer->applications_count }} applications · {{ $offer->links_count }} links</p>
+                    <p class="mt-2 text-sm text-[#5c7a6c]">{{ $offer->applications_count }} applications · {{ $offer->links_count }} links</p>
                     <div class="mt-auto pt-5">
                         <a href="{{ route('merchant.offers.show', $offer->id) }}" class="text-xs font-bold text-[#315f43]">Manage offer <span class="ml-1">→</span></a>
                     </div>
                 </article>
             @empty
-                <div class="panel-card text-sm text-[#78988a]">No offers yet.</div>
+                <div class="panel-card text-sm text-[#5c7a6c]">No offers yet.</div>
             @endforelse
         </div>
     </section>
@@ -52,7 +52,7 @@
     @if($site->isVerified())
         <section class="panel-card mt-8 max-w-2xl">
             <h2 class="text-lg font-bold">Submit a new offer</h2>
-            <p class="mt-1 text-sm text-[#78988a]">Submitted as a draft — the network team publishes it after review.</p>
+            <p class="mt-1 text-sm text-[#5c7a6c]">Submitted as a draft — the network team publishes it after review.</p>
             <div class="mt-5 grid gap-5">
                 <div><label class="field-label" for="offer_name">Offer name</label><input id="offer_name" type="text" wire:model.blur="offer_name" class="form-input" placeholder="5G Booster Launch Deal"></div>
                 <div><label class="field-label" for="offer_description">Description</label><textarea id="offer_description" wire:model.blur="offer_description" class="form-input" rows="2"></textarea></div>

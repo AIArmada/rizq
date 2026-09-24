@@ -182,7 +182,7 @@
                     @forelse ($featuredOffers as $featuredOffer)
                         <article class="home-program-card">
                             <div class="home-program-card__photo home-program-card__photo--{{ ['one', 'two', 'three', 'four'][$loop->index % 4] }}"><span class="home-commission">{{ $featuredOffer->rate_base_bp !== null ? rtrim(rtrim(number_format($featuredOffer->rate_base_bp / 100, 2), '0'), '.').'% commission' : 'RM '.number_format(($featuredOffer->rate_fixed_minor ?? 0) / 100, 2).' / sale' }}</span><span class="home-brand-logo" aria-hidden="true">{{ mb_strtoupper(mb_substr($featuredOffer->site?->name ?? $featuredOffer->name, 0, 1)) }}</span></div>
-                            <div class="home-program-card__body"><h3>{{ $featuredOffer->name }}</h3><p>{{ Str::words($featuredOffer->description ?? '', 10) }}</p><div><span>{{ $featuredOffer->cookie_days }} day tracking window</span><a href="{{ route('marketplace') }}">View offer <b>→</b></a></div></div>
+                            <div class="home-program-card__body"><h3>{{ $featuredOffer->name }}</h3><p>{{ Str::words($featuredOffer->description ?? '', 10) }}</p><div><span>{{ $featuredOffer->cookie_days }} day tracking window</span><a href="{{ route('marketplace', ['search' => $featuredOffer->name, 'kind' => 'offers']) }}">View offer <b>→</b></a></div></div>
                         </article>
                     @empty
                         <p class="home-program-grid__empty">Fresh offers are being added — create a free account and explore the marketplace.</p>

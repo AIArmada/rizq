@@ -12,7 +12,7 @@
     <div x-data="{ sidebarOpen: false }" class="min-h-screen lg:flex">
         <div x-cloak x-show="sidebarOpen" x-transition.opacity class="fixed inset-0 z-40 bg-[#061d17]/60 backdrop-blur-sm lg:hidden" x-on:click="sidebarOpen = false" aria-hidden="true"></div>
 
-        <aside x-cloak x-bind:class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'" class="fixed inset-y-0 left-0 z-50 flex w-[18.5rem] shrink-0 -translate-x-full flex-col bg-[#082d25] px-5 py-6 text-[#f5f8ed] shadow-2xl shadow-[#082d25]/20 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:shadow-none">
+        <aside x-cloak x-bind:class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'" class="fixed inset-y-0 left-0 z-50 flex w-[18.5rem] shrink-0 flex-col bg-[#082d25] px-5 py-6 text-[#f5f8ed] shadow-2xl shadow-[#082d25]/20 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:shadow-none">
             <div class="flex items-center justify-between">
                 <a href="{{ route('affiliate.dashboard') }}" class="flex items-center gap-3 px-2 text-lg font-semibold tracking-tight">
                     <span class="brand-mark brand-mark-light">R</span>
@@ -48,9 +48,9 @@
         <main class="min-w-0 flex-1">
             <header class="sticky top-0 z-30 flex items-center justify-between border-b border-[#dbe6dc]/80 bg-[#f2f5ee]/90 px-4 py-3.5 backdrop-blur-md sm:px-7 lg:px-10">
                 <div class="flex items-center gap-3">
-                    <button type="button" class="mobile-menu-button lg:hidden" x-on:click="sidebarOpen = true" aria-label="Open navigation"><span></span><span></span><span></span></button>
+                    <button type="button" class="mobile-menu-button lg:hidden" x-on:click="sidebarOpen = true" x-bind:aria-expanded="sidebarOpen" aria-label="Open navigation"><span></span><span></span><span></span></button>
                     <div>
-                        <p class="text-[10px] font-bold uppercase tracking-[0.23em] text-[#78988a]">Rizq workspace</p>
+                        <p class="text-[10px] font-bold uppercase tracking-[0.23em] text-[#5c7a6c]">Rizq workspace</p>
                         <p class="mt-1 hidden text-sm font-medium text-[#476d5d] sm:block">{{ now()->format('l, j F Y') }}</p>
                     </div>
                 </div>
