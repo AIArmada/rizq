@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use AIArmada\Affiliates\Http\Controllers\PublicAffiliateReferralController;
 use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\Auth\LoginPage;
 use App\Livewire\Auth\RegisterPage;
@@ -15,10 +14,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingPage::class)->name('home');
-
-Route::get('/r/{affiliateCode}', PublicAffiliateReferralController::class)
-    ->middleware('web')
-    ->name('affiliate.referral.entry');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', LoginPage::class)->name('login');

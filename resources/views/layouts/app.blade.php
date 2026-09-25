@@ -28,16 +28,9 @@
                 <a href="{{ route('merchant.dashboard') }}" class="sidebar-link {{ request()->routeIs('merchant.*') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">▤</span>Merchant portal</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('affiliate.dashboard') }}#create-link" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">↗</span>Your links</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('affiliate.dashboard') }}#analytics" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▥</span>Analytics</span><span class="text-xs opacity-70">↗</span></a>
-                <a href="{{ route('affiliate.dashboard') }}#payouts" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▣</span>Payouts</span><span class="text-xs opacity-70">↗</span></a>
             </div>
 
             <div class="mt-auto space-y-5">
-                <div class="sidebar-invite">
-                    <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#b9ef53]">Your invite code</p>
-                    <p class="mt-2 font-mono text-lg font-semibold tracking-wide">{{ auth()->user()->affiliate?->code ?? '—' }}</p>
-                    <p class="mt-2 text-xs leading-5 text-[#a7c5b6]">Invite a friend and build your downline over time.</p>
-                    <a href="{{ auth()->user()->affiliate ? url('/r/' . auth()->user()->affiliate->code) : '#' }}" class="mt-4 inline-flex text-xs font-bold text-[#b9ef53]">Open referral link <span class="ml-1">↗</span></a>
-                </div>
                 <div class="flex items-center gap-3 border-t border-white/10 px-2 pt-5">
                     <span class="brand-mark brand-mark-light h-8 w-8 text-xs">R</span>
                     <div><p class="text-sm font-semibold">Rizq</p><p class="text-[11px] text-[#779b8d]">A more meaningful internet.</p></div>

@@ -49,6 +49,6 @@ class ExampleTest extends TestCase
         $response->assertOk()
             ->assertSee('Find your')
             ->assertSee('mobile-menu-button')
-            ->assertSee('Search programs, brands, or categories');
+            ->assertSee('Search offers, brands, or categories');
     }
 }

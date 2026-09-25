@@ -13,7 +13,7 @@
 
             <div class="home-header__links">
                 <a href="#how-it-works">How it works</a>
-                <a href="#programs">Programs</a>
+                <a href="#offers">Offers</a>
                 <a href="#earnings">Earnings</a>
                 <a href="#trust">About</a>
             </div>
@@ -29,7 +29,7 @@
 
         <div x-cloak x-show="mobileOpen" x-transition class="home-mobile-nav">
             <a href="#how-it-works" x-on:click="mobileOpen = false">How it works</a>
-            <a href="#programs" x-on:click="mobileOpen = false">Programs</a>
+            <a href="#offers" x-on:click="mobileOpen = false">Offers</a>
             <a href="#earnings" x-on:click="mobileOpen = false">Earnings</a>
             <a href="#trust" x-on:click="mobileOpen = false">About</a>
             <a href="{{ route('login') }}">Log in</a>
@@ -157,7 +157,7 @@
                 <div class="home-calculator__intro">
                     <p class="home-eyebrow">Your potential</p>
                     <h2 id="potential-title">See what’s<br><span>possible.</span></h2>
-                    <p>Use the calculator to explore your potential earnings. Real programs. Real outcomes.</p>
+                    <p>Use the calculator to explore your potential earnings. Real offers. Real outcomes.</p>
                 </div>
 
                 <div class="home-calculator__controls">
@@ -171,10 +171,10 @@
             </div>
         </section>
 
-        <section id="programs" class="home-programs" aria-labelledby="programs-title">
+        <section id="offers" class="home-programs" aria-labelledby="offers-title">
             <div class="home-programs__inner">
                 <div class="home-programs__heading">
-                    <div><p class="home-eyebrow">Featured offers</p><h2 id="programs-title">Start with something<br><span>worth sharing.</span></h2></div>
+                    <div><p class="home-eyebrow">Featured offers</p><h2 id="offers-title">Start with something<br><span>worth sharing.</span></h2></div>
                     <a href="{{ route('marketplace') }}">Explore all offers <span aria-hidden="true">→</span></a>
                 </div>
 
@@ -182,7 +182,7 @@
                     @forelse ($featuredOffers as $featuredOffer)
                         <article class="home-program-card">
                             <div class="home-program-card__photo home-program-card__photo--{{ ['one', 'two', 'three', 'four'][$loop->index % 4] }}"><span class="home-commission">{{ $featuredOffer->rate_base_bp !== null ? rtrim(rtrim(number_format($featuredOffer->rate_base_bp / 100, 2), '0'), '.').'% commission' : 'RM '.number_format(($featuredOffer->rate_fixed_minor ?? 0) / 100, 2).' / sale' }}</span><span class="home-brand-logo" aria-hidden="true">{{ mb_strtoupper(mb_substr($featuredOffer->site?->name ?? $featuredOffer->name, 0, 1)) }}</span></div>
-                            <div class="home-program-card__body"><h3>{{ $featuredOffer->name }}</h3><p>{{ Str::words($featuredOffer->description ?? '', 10) }}</p><div><span>{{ $featuredOffer->cookie_days }} day tracking window</span><a href="{{ route('marketplace', ['search' => $featuredOffer->name, 'kind' => 'offers']) }}">View offer <b>→</b></a></div></div>
+                            <div class="home-program-card__body"><h3>{{ $featuredOffer->name }}</h3><p>{{ Str::words($featuredOffer->description ?? '', 10) }}</p><div><span>{{ $featuredOffer->cookie_days }} day tracking window</span><a href="{{ route('marketplace', ['search' => $featuredOffer->name]) }}">View offer <b>→</b></a></div></div>
                         </article>
                     @empty
                         <p class="home-program-grid__empty">Fresh offers are being added — create a free account and explore the marketplace.</p>
@@ -198,9 +198,9 @@
                     <h2>More than earnings.<br><span>A better way forward.</span></h2>
                     <p class="home-trust-panel__intro">Rizq is built for a more open, transparent, and sustainable creator economy — where people earn from what they genuinely recommend.</p>
                     <div class="home-trust-items">
-                        <div><i>▣</i><p><strong>Transparent tracking</strong><small>See every click, conversion and payout.</small></p></div>
-                        <div><i>♡</i><p><strong>Curated programs</strong><small>Partner with quality brands and tools.</small></p></div>
-                        <div><i>♧</i><p><strong>Reliable payouts</strong><small>Get paid securely, on time.</small></p></div>
+                        <div><i>▣</i><p><strong>Transparent tracking</strong><small>See every click and conversion.</small></p></div>
+                        <div><i>♡</i><p><strong>Curated offers</strong><small>Partner with quality brands and tools.</small></p></div>
+                        <div><i>♧</i><p><strong>Accurate attribution</strong><small>Every click tracked end to end.</small></p></div>
                         <div><i>◩</i><p><strong>A meaningful internet</strong><small>Real recommendations. Real value.</small></p></div>
                     </div>
                 </article>

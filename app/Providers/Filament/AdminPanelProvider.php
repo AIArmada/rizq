@@ -3,7 +3,6 @@
 namespace App\Providers\Filament;
 
 use AIArmada\FilamentAffiliateNetwork\FilamentAffiliateNetworkPlugin;
-use AIArmada\FilamentAffiliates\FilamentAffiliatesPlugin;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -38,7 +37,6 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn (): Htmlable => view('filament.brand'))
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->plugins([
-                FilamentAffiliatesPlugin::make(),
                 FilamentAffiliateNetworkPlugin::make(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

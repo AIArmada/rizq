@@ -27,9 +27,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Rizq's source of truth for operators is the is_admin flag, but the
-        // affiliate packages gate their Filament menus and policies on Spatie
-        // abilities. Bridge the two so admins keep full console access.
+        // Rizq's source of truth for operators is the is_admin flag. Admins
+        // keep full console access; everyone else falls through to defaults.
         Gate::before(fn (object $user): ?bool => $user instanceof User && $user->is_admin ? true : null);
     }
 }

@@ -47,7 +47,7 @@
                 <article wire:key="merchant-application-{{ $application->id }}" class="program-card">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <h3 class="font-bold">{{ $application->affiliate?->name ?? 'Affiliate' }} <span class="font-mono text-xs text-[#5c7a6c]">{{ $application->affiliate?->code }}</span></h3>
+                            <h3 class="font-bold">Affiliate <span class="font-mono text-xs text-[#5c7a6c]">{{ \Illuminate\Support\Str::limit($application->affiliate_id, 8, '') }}</span></h3>
                             @if($application->reason)<p class="mt-1 text-sm text-[#5c7a6c]">{{ $application->reason }}</p>@endif
                         </div>
                     </div>

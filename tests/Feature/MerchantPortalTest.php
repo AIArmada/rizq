@@ -9,7 +9,6 @@ use App\Livewire\MerchantDashboardPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;
 use App\Models\User;
-use App\Services\AffiliateAccountService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -113,7 +112,7 @@ test('merchant self-approves an application to their offer', function (): void {
         'visibility' => 'public',
         'requires_approval' => true,
     ]);
-    $affiliate = app(AffiliateAccountService::class)->ensureForUser(User::factory()->create());
+    $affiliate = User::factory()->create();
 
     app(OfferManagementService::class)
         ->applyForOffer($offer, (string) $affiliate->getKey(), 'Please approve me.');

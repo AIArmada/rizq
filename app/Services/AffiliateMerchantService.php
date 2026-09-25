@@ -138,7 +138,6 @@ final class AffiliateMerchantService
             return AffiliateOfferApplication::query()
                 ->where('offer_id', $offer->getKey())
                 ->where('status', ApplicationStatus::Pending)
-                ->with('affiliate')
                 ->orderBy('created_at')
                 ->get();
         });

@@ -10,21 +10,9 @@ use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Models\AffiliateSite;
 use AIArmada\AffiliateNetwork\Services\OfferLinkService;
 use AIArmada\AffiliateNetwork\Services\OfferManagementService;
-use AIArmada\Affiliates\Actions\Conversions\ApplyConversionAccounting;
-use AIArmada\Affiliates\Enums\CommissionType;
-use AIArmada\Affiliates\Enums\ProgramStatus;
-use AIArmada\Affiliates\Enums\ProgramVisibility;
-use AIArmada\Affiliates\Models\AffiliateConversion;
-use AIArmada\Affiliates\Models\AffiliateProgram;
-use AIArmada\Affiliates\Models\AffiliateProgramTier;
-use AIArmada\Affiliates\Services\ProgramService;
-use AIArmada\Affiliates\States\ApprovedConversion;
 use App\Models\User;
-use App\Services\AffiliateAccountService;
-use App\Services\AffiliateLinkService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -33,8 +21,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $accounts = app(AffiliateAccountService::class);
-
         $admin = User::query()->updateOrCreate(
             ['email' => 'admin@rizq.test'],
             [
@@ -44,7 +30,6 @@ class DatabaseSeeder extends Seeder
                 'is_admin' => true,
             ],
         );
-        $accounts->ensureForUser($admin);
 
         $nadiya = User::query()->updateOrCreate(
             ['email' => 'nadiya@rizq.test'],
@@ -58,43 +43,6 @@ class DatabaseSeeder extends Seeder
             ['email' => 'sara@rizq.test'],
             ['name' => 'Sara Lim', 'password' => Hash::make('password'), 'email_verified_at' => now()],
         );
-
-        $nadiyaAffiliate = $accounts->ensureForUser($nadiya);
-        $faridAffiliate = $accounts->ensureForUser($farid, $nadiyaAffiliate->code);
-        $saraAffiliate = $accounts->ensureForUser($sara, $nadiyaAffiliate->code);
-
-        $program = AffiliateProgram::query()->updateOrCreate(
-            ['slug' => 'rizq-creator-program'],
-            [
-                'name' => 'Rizq Creator Program',
-                'description' => 'Earn 15% when your audience joins a tool, community, or service you genuinely recommend.',
-                'status' => ProgramStatus::Active,
-                'visibility' => ProgramVisibility::Public,
-                'requires_approval' => false,
-                'default_commission_rate_basis_points' => 1500,
-                'commission_type' => CommissionType::Percentage,
-                'currency' => 'MYR',
-                'cookie_lifetime_days' => 45,
-                'metadata' => ['tagline' => 'Share what works. Keep the upside.'],
-            ],
-        );
-
-        AffiliateProgramTier::query()->updateOrCreate(
-            ['program_id' => $program->getKey(), 'level' => 1],
-            ['name' => 'Starter', 'commission_rate_basis_points' => 1500, 'min_conversions' => 0, 'min_revenue' => 0, 'benefits' => ['45-day attribution window']],
-        );
-        AffiliateProgramTier::query()->updateOrCreate(
-            ['program_id' => $program->getKey(), 'level' => 2],
-            ['name' => 'Momentum', 'commission_rate_basis_points' => 1800, 'min_conversions' => 10, 'min_revenue' => 250000, 'benefits' => ['18% commission', 'priority support']],
-        );
-        AffiliateProgramTier::query()->updateOrCreate(
-            ['program_id' => $program->getKey(), 'level' => 3],
-            ['name' => 'Signal', 'commission_rate_basis_points' => 2200, 'min_conversions' => 30, 'min_revenue' => 750000, 'benefits' => ['22% commission', 'early campaigns']],
-        );
-
-        foreach ([$nadiyaAffiliate, $faridAffiliate, $saraAffiliate] as $affiliate) {
-            app(ProgramService::class)->joinProgram($affiliate, $program);
-        }
 
         $site = AffiliateSite::query()->updateOrCreate(
             ['domain' => 'rakan.tools'],
@@ -134,67 +82,14 @@ class DatabaseSeeder extends Seeder
             return $offer;
         });
 
-        $tracking = app(AffiliateLinkService::class);
-        $accounting = app(ApplyConversionAccounting::class);
         $offerLinks = app(OfferLinkService::class);
-
-        $demoRows = [
-            [$nadiyaAffiliate, 12, 186500, 27975],
-            [$faridAffiliate, 7, 108000, 16200],
-            [$saraAffiliate, 4, 62000, 9300],
-        ];
-
-        foreach ($demoRows as [$affiliate, $clicks, $revenue, $commission]) {
-            $link = $affiliate->links()->where('custom_slug', Str::slug($affiliate->code).'-start')->first();
-
-            if ($link === null) {
-                $link = $tracking->create(
-                    $affiliate,
-                    config('app.url').'/#programs',
-                    $program->getKey(),
-                    'launch',
-                    'seed',
-                );
-                $link->update(['custom_slug' => Str::slug($affiliate->code).'-start']);
-            }
-            $link->update(['clicks' => $clicks, 'conversions' => $clicks / 2]);
-
-            for ($index = 1; $index <= min(3, (int) ($clicks / 3)); $index++) {
-                $conversion = AffiliateConversion::query()->firstOrCreate(
-                    ['idempotency_key' => 'seed-'.$affiliate->getKey().'-'.$index],
-                    [
-                        'affiliate_id' => $affiliate->getKey(),
-                        'affiliate_code' => $affiliate->code,
-                        'affiliate_program_id' => $program->getKey(),
-                        'affiliate_link_id' => $link->getKey(),
-                        'subject_type' => 'program',
-                        'subject_key' => $program->slug,
-                        'subject_title_snapshot' => $program->name,
-                        'external_reference' => 'SEED-ORDER-'.$affiliate->getKey().'-'.$index,
-                        'conversion_type' => 'purchase',
-                        'subtotal_minor' => (int) ($revenue / 3),
-                        'value_minor' => (int) ($revenue / 3),
-                        'commission_minor' => (int) ($commission / 3),
-                        'commission_currency' => 'MYR',
-                        'status' => ApprovedConversion::class,
-                        'origin' => 'seed',
-                        'channel' => 'demo',
-                        'occurred_at' => now()->subDays($index),
-                        'approved_at' => now()->subDays($index),
-                    ],
-                );
-
-                if ($conversion->wasRecentlyCreated) {
-                    $accounting->handle($conversion);
-                }
-            }
-        }
+        $nadiyaId = (string) $nadiya->getKey();
 
         foreach ($offers as $offer) {
-            $application = app(OfferManagementService::class)->applyForOffer($offer, (string) $nadiyaAffiliate->getKey(), 'Seeded demo access.');
+            app(OfferManagementService::class)->applyForOffer($offer, $nadiyaId, 'Seeded demo access.');
 
-            if (! AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->where('affiliate_id', $nadiyaAffiliate->getKey())->exists()) {
-                $networkLink = $offerLinks->createLink($offer, (string) $nadiyaAffiliate->getKey(), ['sub_id' => 'seed']);
+            if (! AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->where('affiliate_id', $nadiyaId)->exists()) {
+                $networkLink = $offerLinks->createLink($offer, $nadiyaId, ['sub_id' => 'seed']);
                 $networkLink->update(['clicks' => random_int(42, 180), 'conversions' => random_int(2, 8), 'revenue' => random_int(25000, 90000)]);
             }
         }
