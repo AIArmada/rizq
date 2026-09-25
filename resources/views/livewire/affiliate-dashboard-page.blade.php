@@ -12,7 +12,7 @@
         <div class="metric-card metric-card-dark"><div class="metric-icon metric-icon-dark">⌁</div><p>Tracked clicks</p><strong>{{ number_format($summary['clicks']) }}</strong><span class="metric-foot">{{ $summary['links'] }} active links <span class="float-right text-lg">›</span></span></div>
         <div class="metric-card"><div class="metric-icon">▥</div><p>Conversions</p><strong>{{ number_format($summary['conversions']) }}</strong><span class="metric-foot">{{ $summary['conversion_rate'] }}% conversion rate</span></div>
         <div class="metric-card"><div class="metric-icon">▣</div><p>Attributed revenue</p><strong>{{ $summary['revenue'] }}</strong><span class="metric-foot">Reported by merchants</span></div>
-        <div class="metric-card"><div class="metric-icon">♧</div><p>Active links</p><strong>{{ number_format($summary['links']) }}</strong><span class="metric-foot">Across marketplace offers</span></div>
+        <div class="metric-card"><div class="metric-icon">♧</div><p>Earnings</p><strong>{{ $summary['earnings'] }}</strong><span class="metric-foot">Posted legs, net of network fee</span></div>
     </section>
 
     <section id="analytics" class="mt-3 grid grid-cols-1 gap-3 scroll-mt-24 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.55fr)]">

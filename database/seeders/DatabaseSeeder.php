@@ -8,6 +8,7 @@ use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Services\NetworkBooks;
 use AIArmada\AffiliateNetwork\Services\OfferLinkService;
 use AIArmada\AffiliateNetwork\Services\OfferManagementService;
 use App\Models\User;
@@ -56,7 +57,7 @@ class DatabaseSeeder extends Seeder
         );
 
         $offers = collect([
-            ['slug' => 'notion-for-builders', 'name' => 'Notion for Builders', 'description' => 'A calmer way to organise research, launches, and the work between ideas.', 'rate_base_bp' => 1800, 'landing_url' => 'https://www.notion.so/'],
+            ['slug' => 'notion-for-builders', 'name' => 'Notion for Builders', 'description' => 'A calmer way to organise research, launches, and the work between ideas.', 'rate_base_bp' => 1800, 'landing_url' => 'https://www.notion.so/', 'network_fee_bp' => 200, 'volume_tiers' => [['min_volume_minor' => 500000, 'rate_bp' => 2200]]],
             ['slug' => 'loom-for-remote-teams', 'name' => 'Loom for Remote Teams', 'description' => 'Replace another meeting with a clear, human video message.', 'rate_base_bp' => 2200, 'landing_url' => 'https://www.loom.com/'],
             ['slug' => 'wise-business', 'name' => 'Wise Business', 'description' => 'Move money across borders with less friction and a clearer fee.', 'rate_base_bp' => 1200, 'landing_url' => 'https://wise.com/'],
         ])->map(function (array $data) use ($site): AffiliateOffer {
@@ -88,10 +89,25 @@ class DatabaseSeeder extends Seeder
         foreach ($offers as $offer) {
             app(OfferManagementService::class)->applyForOffer($offer, $nadiyaId, 'Seeded demo access.');
 
-            if (! AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->where('affiliate_id', $nadiyaId)->exists()) {
+            $networkLink = AffiliateOfferLink::query()
+                ->where('offer_id', $offer->getKey())
+                ->where('affiliate_id', $nadiyaId)
+                ->first();
+
+            if (! $networkLink instanceof AffiliateOfferLink) {
                 $networkLink = $offerLinks->createLink($offer, $nadiyaId, ['sub_id' => 'seed']);
-                $networkLink->update(['clicks' => random_int(42, 180), 'conversions' => random_int(2, 8), 'revenue' => random_int(25000, 90000)]);
+                $networkLink->update(['clicks' => random_int(42, 180)]);
             }
+
+            // Conversions ride the real books: legs post idempotently, then
+            // counters and creator earnings derive from them.
+            $books = app(NetworkBooks::class);
+
+            foreach ([89900, 45900] as $index => $revenue) {
+                $books->post($networkLink, $revenue, 'MYR', 'SEED-'.$offer->slug.'-'.($index + 1));
+            }
+
+            $books->recountLinkCounters($networkLink->refresh());
         }
 
         $this->command?->info('Rizq demo data ready. Admin: admin@rizq.test / '.env('RIZQ_ADMIN_PASSWORD', 'password'));

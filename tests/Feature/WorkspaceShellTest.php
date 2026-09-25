@@ -2,6 +2,7 @@
 
 use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Services\NetworkBooks;
 use AIArmada\AffiliateNetwork\Services\OfferLinkService;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
@@ -82,4 +83,25 @@ test('marketplace lists offers with search', function (): void {
         ->test(MarketplacePage::class)
         ->assertSee('Curated marketplace')
         ->assertDontSee('More filters');
+});
+
+test('dashboard summary derives earnings from posted legs', function (): void {
+    $user = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create([
+        'domain' => 'earn-'.Str::random(8).'.example',
+    ]);
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+        'rate_base_bp' => 1000,
+        'network_fee_bp' => 0,
+        'requires_approval' => false,
+    ]);
+    $link = app(OfferLinkService::class)->createLink($offer, (string) $user->getKey());
+
+    app(NetworkBooks::class)->post($link, 10000, 'MYR', 'RIZQ-EARN-1');
+
+    $summary = app(AffiliateDashboardService::class)->summary((string) $user->getKey());
+
+    // 10% of RM100.00, no fee.
+    expect($summary['earnings'])->toBe('RM 10.00')
+        ->and($summary['earnings_by_currency'])->toBe(['MYR' => 1000]);
 });

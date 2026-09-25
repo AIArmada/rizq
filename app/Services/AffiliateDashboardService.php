@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Services\CreatorBalances;
 use AIArmada\AffiliateNetwork\Services\OfferLinkService;
 use AIArmada\Links\Models\LinkClick;
 use Illuminate\Support\Collection;
@@ -23,6 +24,8 @@ final class AffiliateDashboardService
 
         $clicks = (int) ($totals->clicks ?? 0);
         $conversions = (int) ($totals->conversions ?? 0);
+        $earnings = app(CreatorBalances::class)->for($affiliateId);
+        $primaryCurrency = array_key_first($earnings) ?? 'MYR';
 
         return [
             'clicks' => $clicks,
@@ -30,6 +33,8 @@ final class AffiliateDashboardService
             'revenue' => $this->money((int) ($totals->revenue ?? 0)),
             'links' => (int) ($totals->links ?? 0),
             'conversion_rate' => $clicks > 0 ? round(($conversions / $clicks) * 100, 1) : 0.0,
+            'earnings' => $this->money((int) ($earnings[$primaryCurrency] ?? 0), $primaryCurrency),
+            'earnings_by_currency' => $earnings,
         ];
     }
 

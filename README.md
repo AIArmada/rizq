@@ -7,7 +7,7 @@ Rizq is a creator-first affiliate network for turning trusted recommendations in
 - Laravel 13 and PHP 8.3+
 - Livewire 4 with Tailwind CSS 4 and Vite
 - Filament 5 admin panel
-- AIArmada `affiliate-network` and `affiliates` on `dev-main`
+- AIArmada `affiliate-network` on `dev-main` (standalone marketplace; no engine install)
 - AIArmada Filament adapters plus Commerce Support, Contacting, and Authz
 - Pest 5, Laravel Pint, and Laravel Boost
 

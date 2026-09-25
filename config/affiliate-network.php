@@ -26,6 +26,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Affiliate Model
+    |--------------------------------------------------------------------------
+    |
+    | Eloquent model behind the affiliate() relations on applications and
+    | links. The network never assumes one: aiarmada/affiliates binds its
+    | Affiliate model here, or point it at your own implementation.
+    |
+    */
+    'models' => [
+        'affiliate' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Ownership (Multi-Tenancy)
     |--------------------------------------------------------------------------
     |
@@ -36,6 +50,47 @@ return [
     'owner' => [
         'enabled' => env('AFFILIATE_NETWORK_OWNER_ENABLED', false),
         'include_global' => env('AFFILIATE_NETWORK_OWNER_INCLUDE_GLOBAL', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Defaults
+    |--------------------------------------------------------------------------
+    |
+    | Fallback ISO currency for reporting totals when network revenue spans
+    | multiple currencies and for records without an explicit currency.
+    |
+    */
+    'currency' => [
+        'default' => env('AFFILIATE_NETWORK_DEFAULT_CURRENCY', 'MYR'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Network Fees
+    |--------------------------------------------------------------------------
+    |
+    | Take-rate in basis points on every network commission, unless the
+    | offer overrides it with network_fee_bp. Zero until the business
+    | sets a rate — plumbing ships rate-agnostic.
+    |
+    */
+    'fees' => [
+        'default_bp' => env('AFFILIATE_NETWORK_FEE_BP', 0),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications
+    |--------------------------------------------------------------------------
+    |
+    | Managed notifications via aiarmada/communications when installed
+    | (applications, conversions). On by default; silent when the
+    | communications package is absent regardless of this flag.
+    |
+    */
+    'notifications' => [
+        'enabled' => env('AFFILIATE_NETWORK_NOTIFICATIONS_ENABLED', true),
     ],
 
     /*
@@ -111,12 +166,32 @@ return [
     |
     | Local shared-DB reads when a site has no catalog_url; remote HTTP pull
     | when the site owner configured catalog_url + token. max_subjects caps
-    | imported subjects per sync run (agreed default: 500).
+    | imported subjects per program sync (agreed default: 500);
+    | max_programs caps programs per syncAll run (agreed default: 100).
     |
     */
     'sync' => [
         'enabled' => env('AFFILIATE_NETWORK_SYNC_ENABLED', true),
         'max_subjects' => env('AFFILIATE_NETWORK_SYNC_MAX_SUBJECTS', 500),
+        'max_programs' => env('AFFILIATE_NETWORK_SYNC_MAX_PROGRAMS', 100),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Merchant Postbacks
+    |--------------------------------------------------------------------------
+    |
+    | Remote merchants report paid orders here so the network can record
+    | conversions without sharing a database. Merchants authenticate with
+    | the same catalog token the network uses to pull their catalog
+    | (stored encrypted on the site). Disabled by default.
+    |
+    */
+
+    'postbacks' => [
+        'enabled' => env('AFFILIATE_NETWORK_POSTBACKS_ENABLED', false),
+        'prefix' => env('AFFILIATE_NETWORK_POSTBACKS_PREFIX', 'api/affiliate-network'),
+        'middleware' => ['api', 'throttle:60,1'],
     ],
 
     /*
@@ -129,6 +204,7 @@ return [
         'timeout_seconds' => 5,
         'retries' => 1,
         'retry_sleep_ms' => 150,
+        'max_response_bytes' => 1024 * 1024,
     ],
 
 ];
