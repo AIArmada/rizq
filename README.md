@@ -1,6 +1,6 @@
 # Rizq
 
-Rizq is a creator-first affiliate network for turning trusted recommendations into measurable income. It combines referral attribution, programs, merchant offers, signed links, conversion accounting, tiered commissions, and payout reservations in one Laravel application.
+Rizq is a creator-first affiliate network for turning trusted recommendations into measurable income. It combines referral attribution, programs, merchant offers, tracked links, conversion accounting, tiered commissions, and payout reservations in one Laravel application.
 
 ## Stack
 
@@ -30,7 +30,7 @@ npm install
 npm run build
 ```
 
-The seed creates demo accounts, a public creator program with Starter/Momentum/Signal tiers, three marketplace offers, signed links, attributed conversions, and funded balances.
+The seed creates demo accounts, a public creator program with Starter/Momentum/Signal tiers, three marketplace offers, tracked links, attributed conversions, and funded balances.
 
 Demo access:
 

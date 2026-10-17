@@ -61,7 +61,8 @@ test('approved offer card offers a deep link that can be created', function (): 
     Livewire::actingAs($user)
         ->test(MarketplacePage::class)
         ->call('applyToOffer', (string) $offer->getKey())
-        ->assertSee('Get link')
+        ->assertSee('Copy link')
+        ->assertSee('/go/')
         ->call('createOfferLink', (string) $offer->getKey())
         ->assertSee('Your new tracked link')
         ->assertSee('/go/');

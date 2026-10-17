@@ -6,6 +6,9 @@
         <p class="mt-3 text-sm">
             <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $site->isVerified() ? 'bg-[#e5f5c8] text-[#315f43]' : ($site->isPending() ? 'bg-[#fdf3d7] text-[#8a6d1a]' : 'bg-[#fbe4e4] text-[#8a2a2a]') }}">{{ $site->status }}</span>
         </p>
+        @if($site->isVerified())
+            <p class="mt-3 text-sm"><a href="{{ route('merchants.show', $site->id) }}" class="font-bold text-[#315f43] hover:underline">View public profile ↗</a></p>
+        @endif
     </section>
 
     @if($message)<div class="notice-success mt-5" role="status"><span>✓</span>{{ $message }}</div>@endif

@@ -3,6 +3,9 @@
     <section class="mt-3 max-w-2xl">
         <p class="eyebrow">Merchant offer · {{ $offer->status->value }}</p>
         <h1 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">{{ $offer->name }}</h1>
+        @if($offer->isActive() && $offer->visibility === \AIArmada\AffiliateNetwork\Enums\OfferVisibility::Public && \AIArmada\AffiliateNetwork\Models\AffiliateSite::isVerifiedKey($offer->site_id))
+            <p class="mt-3 text-sm"><a href="{{ route('marketplace.offers.show', $offer->id) }}" class="font-bold text-[#315f43] hover:underline">View public offer ↗</a></p>
+        @endif
     </section>
 
     @if($message)<div class="notice-success mt-5" role="status"><span>✓</span>{{ $message }}</div>@endif
@@ -11,7 +14,7 @@
     <section class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div class="panel-card"><p class="eyebrow">Clicks</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['clicks']) }}</p></div>
         <div class="panel-card"><p class="eyebrow">Conversions</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['conversions']) }}</p></div>
-        <div class="panel-card"><p class="eyebrow">Revenue (minor)</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['revenue_minor']) }}</p></div>
+        <div class="panel-card"><p class="eyebrow">Referred sales</p><p class="mt-2 text-3xl font-black">{{ $money->money($stats['revenue_minor'], $offer->currency ?? 'MYR') }}</p></div>
         <div class="panel-card"><p class="eyebrow">Applications</p><p class="mt-2 text-3xl font-black">{{ number_format($stats['applications']) }} <span class="text-sm font-bold text-[#5c7a6c]">({{ number_format($stats['pending_applications']) }} pending)</span></p></div>
     </section>
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use AIArmada\AffiliateNetwork\Enums\LegStatus;
 use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Models\NetworkConversionLeg;
 use App\Services\AffiliateMarketplaceService;
 use Livewire\Component;
 
@@ -21,8 +23,9 @@ final class LandingPage extends Component
         return view('livewire.landing-page', [
             'estimatedEarnings' => $this->estimatedEarnings(),
             'featuredOffers' => $offers->take(4),
-            'earnerCount' => AffiliateOfferLink::query()->distinct()->count('affiliate_id'),
-            'earningsMinor' => (int) AffiliateOfferLink::query()->sum('revenue'),
+            'earnerCount' => AffiliateOfferLink::query()->whereIn('offer_id', $offers->modelKeys())->distinct()->count('affiliate_id'),
+            'earningsMinor' => (int) NetworkConversionLeg::query()->whereIn('offer_id', $offers->modelKeys())
+                ->where('status', LegStatus::Posted)->where('commission_currency', 'MYR')->sum('payout_minor'),
             'offerCount' => $offers->count(),
         ])->layout('layouts.marketing');
     }

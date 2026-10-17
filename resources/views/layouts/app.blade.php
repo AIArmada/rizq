@@ -9,6 +9,7 @@
     @livewireStyles
 </head>
 <body class="min-h-screen bg-[#f2f5ee] text-[#0a2921] antialiased">
+    @if(app()->environment('local'))<div class="bg-[#dcefc6] px-4 py-2 text-center text-[11px] text-[#315f43]">Reference network · Demo orders and earnings · No real payouts</div>@endif
     <div x-data="{ sidebarOpen: false }" class="min-h-screen lg:flex">
         <div x-cloak x-show="sidebarOpen" x-transition.opacity class="fixed inset-0 z-40 bg-[#061d17]/60 backdrop-blur-sm lg:hidden" x-on:click="sidebarOpen = false" aria-hidden="true"></div>
 
@@ -24,7 +25,8 @@
             <div class="mt-14 space-y-2">
                 <p class="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.24em] text-[#779b8d]">Workspace</p>
                 <a href="{{ route('affiliate.dashboard') }}" class="sidebar-link {{ request()->routeIs('affiliate.dashboard') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">⌂</span>Overview</span><span class="text-xs opacity-70">↗</span></a>
-                <a href="{{ route('marketplace') }}" class="sidebar-link {{ request()->routeIs('marketplace') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">◈</span>Marketplace</span><span class="text-xs opacity-70">⌘</span></a>
+                <a href="{{ route('marketplace') }}" class="sidebar-link {{ request()->routeIs('marketplace*') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">◈</span>Marketplace</span><span class="text-xs opacity-70">⌘</span></a>
+                <a href="{{ route('merchants.index') }}" class="sidebar-link {{ request()->routeIs('merchants.*') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">❖</span>Merchants</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('merchant.dashboard') }}" class="sidebar-link {{ request()->routeIs('merchant.*') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">▤</span>Merchant portal</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('affiliate.dashboard') }}#create-link" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">↗</span>Your links</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('affiliate.dashboard') }}#analytics" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▥</span>Analytics</span><span class="text-xs opacity-70">↗</span></a>

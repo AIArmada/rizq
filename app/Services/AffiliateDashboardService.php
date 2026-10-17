@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use AIArmada\AffiliateNetwork\Enums\LegStatus;
 use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Services\CreatorBalances;
 use AIArmada\AffiliateNetwork\Services\OfferLinkService;
 use AIArmada\Links\Models\LinkClick;
@@ -13,29 +15,50 @@ use Illuminate\Support\Collection;
 final class AffiliateDashboardService
 {
     /**
-     * @return array<string, int|float|string>
+     * @return array<string, mixed>
      */
     public function summary(string $affiliateId): array
     {
         $totals = AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
-            ->selectRaw('coalesce(sum(clicks), 0) as clicks, coalesce(sum(conversions), 0) as conversions, coalesce(sum(revenue), 0) as revenue, count(*) as links')
+            ->selectRaw('coalesce(sum(clicks), 0) as clicks, coalesce(sum(conversions), 0) as conversions, count(*) as links')
             ->first();
 
         $clicks = (int) ($totals->clicks ?? 0);
         $conversions = (int) ($totals->conversions ?? 0);
         $earnings = app(CreatorBalances::class)->for($affiliateId);
-        $primaryCurrency = array_key_first($earnings) ?? 'MYR';
+        $revenue = NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)->where('status', LegStatus::Posted)
+            ->selectRaw('revenue_currency, coalesce(sum(revenue_minor), 0) as total')->groupBy('revenue_currency')
+            ->pluck('total', 'revenue_currency')->map(fn ($minor): int => (int) $minor)->all();
 
         return [
             'clicks' => $clicks,
             'conversions' => $conversions,
-            'revenue' => $this->money((int) ($totals->revenue ?? 0)),
+            'revenue' => $this->formatCurrencies($revenue),
             'links' => (int) ($totals->links ?? 0),
             'conversion_rate' => $clicks > 0 ? round(($conversions / $clicks) * 100, 1) : 0.0,
-            'earnings' => $this->money((int) ($earnings[$primaryCurrency] ?? 0), $primaryCurrency),
+            'earnings' => $this->formatCurrencies($earnings),
             'earnings_by_currency' => $earnings,
         ];
+    }
+
+    /** @return Collection<int, NetworkConversionLeg> */
+    public function conversions(string $affiliateId): Collection
+    {
+        return NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)
+            ->with('offer')->latest()->limit(20)->get();
+    }
+
+    /** @param array<string, int> $amounts */
+    private function formatCurrencies(array $amounts): string
+    {
+        if ($amounts === []) {
+            return $this->money(0);
+        }
+
+        ksort($amounts);
+
+        return collect($amounts)->map(fn (int $minor, string $currency): string => $this->money($minor, $currency ?: 'MYR'))->implode(' · ');
     }
 
     /**
@@ -45,6 +68,28 @@ final class AffiliateDashboardService
     {
         return AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
+            ->with('offer')
+            ->latest()
+            ->limit($limit)
+            ->get()
+            ->map(function (AffiliateOfferLink $link): AffiliateOfferLink {
+                $link->setAttribute('link_kind', 'offer');
+                $link->setAttribute('display_name', $link->offer?->name ?? 'Marketplace offer');
+                $link->setAttribute('display_url', app(OfferLinkService::class)->generateTrackingUrl($link));
+
+                return $link;
+            })
+            ->values();
+    }
+
+    /**
+     * @return Collection<int, AffiliateOfferLink>
+     */
+    public function linksForOffer(string $affiliateId, string $offerId, int $limit = 8): Collection
+    {
+        return AffiliateOfferLink::query()
+            ->where('affiliate_id', $affiliateId)
+            ->where('offer_id', $offerId)
             ->with('offer')
             ->latest()
             ->limit($limit)

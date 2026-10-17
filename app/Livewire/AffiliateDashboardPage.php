@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use AIArmada\CommerceSupport\Support\PublicHandle;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Throwable;
 
@@ -18,11 +20,32 @@ final class AffiliateDashboardPage extends Component
 
     public int $trendDays = 7;
 
+    public string $handle = '';
+
     public ?string $createdLink = null;
 
     public ?string $message = null;
 
     public ?string $error = null;
+
+    public function mount(): void
+    {
+        $this->handle = (string) (Auth::user()->handle ?? '');
+    }
+
+    public function saveHandle(): void
+    {
+        $this->handle = PublicHandle::normalize($this->handle);
+
+        $this->validate([
+            'handle' => [...PublicHandle::rules(), Rule::unique('users', 'handle')->ignore(Auth::id())],
+        ]);
+
+        Auth::user()->update(['handle' => $this->handle]);
+
+        $this->message = "Handle saved. New branded links will use @{$this->handle}.";
+        $this->error = null;
+    }
 
     public function applyToOffer(string $offerId, AffiliateMarketplaceService $marketplace): void
     {
@@ -61,11 +84,15 @@ final class AffiliateDashboardPage extends Component
 
         return view('livewire.affiliate-dashboard-page', [
             'affiliateId' => $affiliateId,
+            'currentHandle' => $marketplace->affiliateHandle($affiliateId),
             'summary' => $dashboard->summary($affiliateId),
             'trend' => $dashboard->clicksTrend($affiliateId, $trendDays),
             'trendDays' => $trendDays,
             'links' => $dashboard->links($affiliateId),
-            'offers' => $marketplace->publicOffers($this->offerSearch),
+            'offers' => $offers = $marketplace->publicOffers($this->offerSearch),
+            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
+            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
+            'conversions' => $dashboard->conversions($affiliateId),
         ])->layout('layouts.app');
     }
 

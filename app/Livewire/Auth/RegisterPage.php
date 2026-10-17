@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Auth;
 
 use App\Models\User;
+use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -33,10 +34,14 @@ final class RegisterPage extends Component
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
+            'handle' => app(AffiliateMarketplaceService::class)->generateUniqueHandle($validated['name']),
         ]);
 
         Auth::login($user);
-        request()->session()->regenerate();
+
+        if (request()->hasSession()) {
+            request()->session()->regenerate();
+        }
 
         $this->redirect(route('affiliate.dashboard'), navigate: true);
     }

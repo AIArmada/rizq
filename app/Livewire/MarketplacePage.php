@@ -65,6 +65,7 @@ final class MarketplacePage extends Component
             'affiliateId' => $affiliateId,
             'offers' => $offers,
             'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
+            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
         ])->layout('layouts.app');
     }
 

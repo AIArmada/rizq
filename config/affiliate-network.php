@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Models\User;
 
 $tablePrefix = 'affiliate_network_';
 $tables = [
@@ -35,7 +36,7 @@ return [
     |
     */
     'models' => [
-        'affiliate' => null,
+        'affiliate' => User::class,
     ],
 
     /*

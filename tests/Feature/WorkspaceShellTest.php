@@ -44,7 +44,7 @@ test('sign out works from the workspace shell', function (): void {
     $this->get('/affiliate')->assertRedirect(route('login'));
 });
 
-test('dashboard offer links are signed and redirect', function (): void {
+test('dashboard offer links are clean and redirect', function (): void {
     $user = User::factory()->create();
     $site = AffiliateSite::factory()->verified()->create([
         'domain' => 'links-'.Str::random(8).'.example',
@@ -60,7 +60,9 @@ test('dashboard offer links are signed and redirect', function (): void {
         ->firstWhere('link_kind', 'offer')
         ?->display_url;
 
-    expect($displayUrl)->toBeString()->and($displayUrl)->toContain('signature=');
+    expect($displayUrl)->toBeString()->and($displayUrl)->toContain('/go/')
+        ->and($displayUrl)->not->toContain('signature=')
+        ->and($displayUrl)->not->toContain('expires=');
 
     $this->get($displayUrl)->assertRedirect();
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
@@ -118,6 +119,7 @@ final class MerchantOfferPage extends Component
         return view('livewire.merchant-offer-page', [
             'offer' => $offer,
             'stats' => $merchants->offerStats(Auth::user(), $offer),
+            'money' => app(AffiliateDashboardService::class),
             'applications' => $merchants->pendingApplicationsForOffer(Auth::user(), $this->offerId),
         ])->layout('layouts.app');
     }

@@ -22,6 +22,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (config('demo.cellmaxx_token')) {
+            $this->call(CellmaxxNetworkSeeder::class);
+
+            return;
+        }
+
         $admin = User::query()->updateOrCreate(
             ['email' => 'admin@rizq.test'],
             [

@@ -116,7 +116,7 @@
         <section class="home-community" aria-label="Rizq community in numbers">
             <div class="home-community__inner">
                 <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">♟</span><p><strong>{{ number_format($earnerCount) }}</strong><small>active earners</small></p></div>
-                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">▤</span><p><strong>RM {{ number_format($earningsMinor / 100, 2) }}</strong><small>in earnings generated</small></p></div>
+                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">▤</span><p><strong>RM {{ number_format($earningsMinor / 100, 2) }}</strong><small>in demo creator earnings (MYR)</small></p></div>
                 <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">◎</span><p><strong>{{ number_format($offerCount) }}</strong><small>live offers</small></p></div>
             </div>
         </section>
@@ -134,7 +134,7 @@
                 <div class="home-steps">
                     <article class="home-step-card">
                         <div class="home-step-card__photo home-step-card__photo--one" aria-hidden="true"></div><span class="home-step-card__number">01</span><span class="home-step-card__icon" aria-hidden="true">♙</span>
-                        <div class="home-step-card__body"><h3>Join in minutes</h3><p>Create your free account and get a personal earning link instantly.</p></div>
+                        <div class="home-step-card__body"><h3>Join in minutes</h3><p>Create your free account, join an offer, and generate your personal link.</p></div>
                     </article>
                     <article class="home-step-card">
                         <div class="home-step-card__photo home-step-card__photo--two" aria-hidden="true"></div><span class="home-step-card__number">02</span><span class="home-step-card__icon" aria-hidden="true">↗</span>
@@ -146,7 +146,7 @@
                     </article>
                     <article class="home-step-card">
                         <div class="home-step-card__photo home-step-card__photo--four" aria-hidden="true"></div><span class="home-step-card__number">04</span><span class="home-step-card__icon" aria-hidden="true">▣</span>
-                        <div class="home-step-card__body"><h3>Get paid</h3><p>Withdraw your earnings securely and grow your income over time.</p></div>
+                        <div class="home-step-card__body"><h3>See your earnings</h3><p>Review each order, commission, and network fee. Payouts are simulated in this reference network.</p></div>
                     </article>
                 </div>
             </div>
@@ -165,7 +165,7 @@
                         <label for="monthly-referrals"><span>Monthly referrals</span><div class="home-range-row"><input id="monthly-referrals" name="monthlyReferrals" type="range" min="5" max="100" step="5" wire:model.live="monthlyReferrals"><output>{{ $monthlyReferrals }}</output></div></label>
                         <label for="average-order-value"><span>Average order value</span><div class="home-value-input"><input id="average-order-value" name="averageOrderValue" type="number" min="25" max="2000" wire:model.live="averageOrderValue"><small>MYR</small></div></label>
                     </div>
-                    <div class="home-calculator__result"><div><span>Estimated monthly earnings</span><strong>{{ $estimatedEarnings }}</strong></div><small>↑ up to 10%</small></div>
+                    <div class="home-calculator__result"><div><span>Estimated monthly earnings</span><strong>{{ $estimatedEarnings }}</strong></div><small>Illustration at 10% · before fees</small></div>
                     <p class="home-calculator__note" aria-hidden="true">Small steps<br>&amp; a brighter you <span>↶</span></p>
                 </div>
             </div>
@@ -181,8 +181,8 @@
                 <div class="home-program-grid">
                     @forelse ($featuredOffers as $featuredOffer)
                         <article class="home-program-card">
-                            <div class="home-program-card__photo home-program-card__photo--{{ ['one', 'two', 'three', 'four'][$loop->index % 4] }}"><span class="home-commission">{{ $featuredOffer->rate_base_bp !== null ? rtrim(rtrim(number_format($featuredOffer->rate_base_bp / 100, 2), '0'), '.').'% commission' : 'RM '.number_format(($featuredOffer->rate_fixed_minor ?? 0) / 100, 2).' / sale' }}</span><span class="home-brand-logo" aria-hidden="true">{{ mb_strtoupper(mb_substr($featuredOffer->site?->name ?? $featuredOffer->name, 0, 1)) }}</span></div>
-                            <div class="home-program-card__body"><h3>{{ $featuredOffer->name }}</h3><p>{{ Str::words($featuredOffer->description ?? '', 10) }}</p><div><span>{{ $featuredOffer->cookie_days }} day tracking window</span><a href="{{ route('marketplace', ['search' => $featuredOffer->name]) }}">View offer <b>→</b></a></div></div>
+                            <div class="home-program-card__photo home-program-card__photo--{{ ['one', 'two', 'three', 'four'][$loop->index % 4] }}"><span class="home-commission">{{ $featuredOffer->rate_base_bp !== null ? rtrim(rtrim(number_format($featuredOffer->rate_base_bp / 100, 2), '0'), '.').'% commission' : 'RM '.number_format(($featuredOffer->rate_fixed_minor ?? 0) / 100, 2).' / sale' }}</span><a href="{{ route('merchants.show', $featuredOffer->site_id) }}" class="home-brand-logo" aria-label="View {{ $featuredOffer->site?->name ?? $featuredOffer->name }} profile">{{ mb_strtoupper(mb_substr($featuredOffer->site?->name ?? $featuredOffer->name, 0, 1)) }}</a></div>
+                            <div class="home-program-card__body"><h3>{{ $featuredOffer->name }}</h3><p>{{ Str::words($featuredOffer->description ?? '', 10) }}</p><div><span>{{ $featuredOffer->cookie_days }} day tracking window</span><a href="{{ route('marketplace.offers.show', $featuredOffer->id) }}">View offer <b>→</b></a></div></div>
                         </article>
                     @empty
                         <p class="home-program-grid__empty">Fresh offers are being added — create a free account and explore the marketplace.</p>
@@ -219,7 +219,7 @@
     <footer class="home-footer">
         <a href="{{ route('home') }}" class="home-footer__brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 16.3c8.4-.3 14-4.4 18.2-12.1 2 10.6-2.1 19.8-10.4 21.8C7.5 27.2 4.2 22.4 5 16.3Z" fill="currentColor"/><path d="M9.5 24.2 23 8.1" fill="none" stroke="#082d25" stroke-linecap="round" stroke-width="1.4"/></svg>Rizq</a>
         <span class="home-footer__copyright">© {{ date('Y') }} Rizq. All rights reserved.</span>
-        <nav class="home-footer__links" aria-label="Footer navigation"><a href="{{ route('login') }}">Log in</a><a href="{{ route('register') }}">Create account</a><a href="{{ route('marketplace') }}">Marketplace</a></nav>
+        <nav class="home-footer__links" aria-label="Footer navigation"><a href="{{ route('login') }}">Log in</a><a href="{{ route('register') }}">Create account</a><a href="{{ route('marketplace') }}">Marketplace</a><a href="{{ route('merchants.index') }}">Merchants</a></nav>
         <p class="home-footer__note">A kinder,<br>brighter internet<br>together.</p>
     </footer>
 </div>
