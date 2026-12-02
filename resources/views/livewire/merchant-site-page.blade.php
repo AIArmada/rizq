@@ -49,6 +49,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No offers yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $offers->links() }}</div>
         </div>
     </section>
 

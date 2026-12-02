@@ -8,9 +8,12 @@ use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantSitePage extends Component
 {
+    use WithPagination;
+
     #[Locked]
     public string $siteId = '';
 
@@ -76,6 +79,7 @@ final class MerchantSitePage extends Component
                 'requires_approval' => $this->offer_requires_approval,
             ]);
 
+            $this->resetPage();
             $this->reset([
                 'offer_name', 'offer_description', 'offer_landing_url', 'offer_rate_base_bp',
                 'offer_fixed_minor', 'offer_cookie_days',
@@ -95,7 +99,7 @@ final class MerchantSitePage extends Component
         return view('livewire.merchant-site-page', [
             'site' => $site,
             'integration' => $merchants->integrationFor($site),
-            'offers' => $merchants->offersForSite(Auth::user(), $site),
+            'offers' => $merchants->paginateOffersForSite(Auth::user(), $site),
         ])->layout('layouts.app');
     }
 }

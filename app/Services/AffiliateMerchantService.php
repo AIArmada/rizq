@@ -20,7 +20,7 @@ use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
  * Merchant self-service portal backend.
@@ -40,18 +40,16 @@ final class AffiliateMerchantService
         private readonly RejectApplication $rejectApplication,
     ) {}
 
-    /**
-     * @return Collection<int, AffiliateSite>
-     */
-    public function sitesFor(User $user): Collection
+    public function paginateSitesFor(User $user): LengthAwarePaginator
     {
         $config = OwnerScopeConfigFactory::forModelClass(AffiliateSite::class);
 
-        return $this->asMerchant($user, fn (): Collection => AffiliateSite::query()
+        return $this->asMerchant($user, fn (): LengthAwarePaginator => AffiliateSite::query()
             ->where($config->ownerTypeColumn, $user->getMorphClass())
             ->where($config->ownerIdColumn, $user->getKey())
             ->orderByDesc('created_at')
-            ->get());
+            ->orderBy('id')
+            ->paginate(24));
     }
 
     /**
@@ -74,18 +72,16 @@ final class AffiliateMerchantService
         });
     }
 
-    /**
-     * @return Collection<int, AffiliateOffer>
-     */
-    public function offersForSite(User $user, AffiliateSite $site): Collection
+    public function paginateOffersForSite(User $user, AffiliateSite $site): LengthAwarePaginator
     {
         abort_unless($this->owns($user, $site), 403);
 
-        return $this->asMerchant($user, fn (): Collection => AffiliateOffer::query()
+        return $this->asMerchant($user, fn (): LengthAwarePaginator => AffiliateOffer::query()
             ->where('site_id', $site->getKey())
             ->withCount(['applications', 'links'])
             ->orderByDesc('created_at')
-            ->get());
+            ->orderBy('id')
+            ->paginate(24));
     }
 
     public function offerFor(User $user, string $offerId): AffiliateOffer
@@ -137,22 +133,6 @@ final class AffiliateMerchantService
         });
     }
 
-    /**
-     * @return Collection<int, AffiliateOfferApplication>
-     */
-    public function pendingApplicationsForOffer(User $user, string $offerId): Collection
-    {
-        return $this->asMerchant($user, function () use ($user, $offerId): Collection {
-            $offer = $this->offerFor($user, $offerId);
-
-            return AffiliateOfferApplication::query()
-                ->where('offer_id', $offer->getKey())
-                ->where('status', ApplicationStatus::Pending)
-                ->orderBy('created_at')
-                ->get();
-        });
-    }
-
     public function reviewApplication(User $user, string $applicationId, bool $approve, ?string $reason = null): AffiliateOfferApplication
     {
         return $this->asMerchant($user, function () use ($user, $applicationId, $approve, $reason): AffiliateOfferApplication {
@@ -174,13 +154,10 @@ final class AffiliateMerchantService
         });
     }
 
-    /**
-     * @return array{clicks: int, conversions: int, revenue_minor: int, links: int, applications: int, pending_applications: int}
-     */
-    public function offerStats(User $user, AffiliateOffer $offer): array
+    public function offerDetailsFor(User $user, string $offerId): array
     {
-        return $this->asMerchant($user, function () use ($user, $offer): array {
-            $this->offerFor($user, (string) $offer->getKey());
+        return $this->asMerchant($user, function () use ($user, $offerId): array {
+            $offer = $this->offerFor($user, $offerId);
 
             $totals = AffiliateOfferLink::query()
                 ->where('offer_id', $offer->getKey())
@@ -191,13 +168,24 @@ final class AffiliateMerchantService
                 ->selectRaw('count(*) as total, sum(case when status = ? then 1 else 0 end) as pending', [ApplicationStatus::Pending->value])
                 ->first();
 
+            $pending = AffiliateOfferApplication::query()
+                ->where('offer_id', $offer->getKey())
+                ->where('status', ApplicationStatus::Pending)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->paginate(24, total: (int) ($applications->pending ?? 0));
+
             return [
-                'clicks' => (int) ($totals->clicks ?? 0),
-                'conversions' => (int) ($totals->conversions ?? 0),
-                'revenue_minor' => (int) ($totals->revenue_minor ?? 0),
-                'links' => (int) ($totals->links ?? 0),
-                'applications' => (int) ($applications->total ?? 0),
-                'pending_applications' => (int) ($applications->pending ?? 0),
+                'offer' => $offer,
+                'applications' => $pending,
+                'stats' => [
+                    'clicks' => (int) ($totals->clicks ?? 0),
+                    'conversions' => (int) ($totals->conversions ?? 0),
+                    'revenue_minor' => (int) ($totals->revenue_minor ?? 0),
+                    'links' => (int) ($totals->links ?? 0),
+                    'applications' => (int) ($applications->total ?? 0),
+                    'pending_applications' => (int) ($applications->pending ?? 0),
+                ],
             ];
         });
     }

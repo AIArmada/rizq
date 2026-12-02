@@ -9,9 +9,12 @@ use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantOfferPage extends Component
 {
+    use WithPagination;
+
     #[Locked]
     public string $offerId = '';
 
@@ -93,6 +96,7 @@ final class MerchantOfferPage extends Component
         try {
             $merchants->reviewApplication(Auth::user(), $applicationId, true);
 
+            $this->resetPage();
             $this->message = 'Application approved. The affiliate can now build tracking links.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -105,6 +109,7 @@ final class MerchantOfferPage extends Component
         try {
             $merchants->reviewApplication(Auth::user(), $applicationId, false, $this->rejection_reason);
 
+            $this->resetPage();
             $this->rejection_reason = '';
             $this->message = 'Application rejected.';
             $this->error = null;
@@ -116,13 +121,9 @@ final class MerchantOfferPage extends Component
     public function render(): mixed
     {
         $merchants = app(AffiliateMerchantService::class);
-        $offer = $merchants->offerFor(Auth::user(), $this->offerId);
-
         return view('livewire.merchant-offer-page', [
-            'offer' => $offer,
-            'stats' => $merchants->offerStats(Auth::user(), $offer),
+            ...$merchants->offerDetailsFor(Auth::user(), $this->offerId),
             'money' => app(AffiliateDashboardService::class),
-            'applications' => $merchants->pendingApplicationsForOffer(Auth::user(), $this->offerId),
         ])->layout('layouts.app');
     }
 }

@@ -27,6 +27,7 @@
         @empty
             <div class="panel-card text-sm text-[#5c7a6c]">No sites yet. Register your first store below.</div>
         @endforelse
+        <div class="col-span-full mt-4">{{ $sites->links() }}</div>
     </section>
 
     <section class="panel-card mt-8 max-w-2xl">
