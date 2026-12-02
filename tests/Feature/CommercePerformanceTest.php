@@ -152,3 +152,24 @@ test('marketplace card artwork ignores inactive creatives', function (): void {
     expect($result->creatives->modelKeys())->toBe([$active->getKey()])
         ->and($result->creatives->modelKeys())->not->toContain($inactive->getKey());
 });
+
+test('user identity uses the canonical UUID version seven required by commerce owner columns', function (): void {
+    $user = User::factory()->create();
+    $id = $user->getKey();
+
+    expect($id)->toBeString()
+        ->and(\Illuminate\Support\Str::isUuid($id))->toBeTrue()
+        ->and(substr($id, 14, 1))->toBe('7');
+
+    $site = AffiliateSite::factory()->forOwner($user)->verified()->create();
+
+    expect((string) $site->owner_id)->toBe($id)
+        ->and($user->fresh()->getKey())->toBe($id);
+});
+
+test('fresh offer timestamps are immediately active across database engines', function (): void {
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create();
+
+    expect($offer->fresh()->toRecord()->isActiveAt(\Carbon\CarbonImmutable::now()))->toBeTrue();
+});
