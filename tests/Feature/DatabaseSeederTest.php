@@ -6,6 +6,7 @@ use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\CellmaxxNetworkSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -31,4 +32,38 @@ test('database seeder runs cleanly and idempotently end to end', function (): vo
     expect(AffiliateOffer::query()->count())->toBe($offers)
         ->and(NetworkConversionLeg::query()->count())->toBe($legs)
         ->and(AffiliateOfferLink::query()->count())->toBe($links);
+});
+
+test('demo seeding is rejected in production before creating accounts', function (): void {
+    $previous = app()->environment();
+    app()->instance('env', 'production');
+
+    try {
+        expect(fn () => (new DatabaseSeeder)->run())->toThrow(RuntimeException::class, 'Demo accounts are only available');
+        expect(User::query()->count())->toBe(0);
+    } finally {
+        app()->instance('env', $previous);
+    }
+});
+
+test('demo seed cannot take over a real merchant domain', function (): void {
+    config(['demo.cellmaxx_token' => null]);
+    $owner = User::factory()->create();
+    $site = AffiliateSite::factory()->forOwner($owner)->pending()->create(['domain' => 'rakan.tools']);
+
+    expect(fn () => (new DatabaseSeeder)->run())->toThrow(RuntimeException::class, 'already owned by another account');
+    expect($site->refresh()->isPending())->toBeTrue()
+        ->and((string) $site->owner_id)->toBe((string) $owner->getKey())
+        ->and(User::query()->where('email', 'admin@rizq.test')->exists())->toBeFalse();
+});
+
+test('reference seed cannot take over a foreign cellmaxx domain', function (): void {
+    config(['demo.cellmaxx_token' => 'test-token']);
+    $owner = User::factory()->create();
+    $site = AffiliateSite::factory()->forOwner($owner)->pending()->create(['domain' => 'cellmaxx.test']);
+
+    expect(fn () => (new CellmaxxNetworkSeeder)->run())->toThrow(RuntimeException::class, 'already owned by another account');
+    expect($site->refresh()->isPending())->toBeTrue()
+        ->and((string) $site->owner_id)->toBe((string) $owner->getKey())
+        ->and($site->catalog_url)->toBeNull();
 });

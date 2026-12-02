@@ -20,7 +20,7 @@
                     @if($invitation->auto_approve)<span class="rounded-full bg-[#e5f5c8] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#315f43]">Instant approval</span>@endif
                 </div>
                 @if($offer->description)<p class="mt-5 max-w-xl text-sm leading-6 text-[#5e7b6e] sm:text-base">{{ $offer->description }}</p>@endif
-                @if($invitation->expires_at)<p class="mt-3 text-xs text-[#668575]">This invitation expires {{ $invitation->expires_at->format('j M Y') }}.</p>@endif
+                @if($invitation->expires_at)<p class="mt-3 text-xs text-[#668575]">This invitation expires {{ $invitation->expires_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}.</p>@endif
                 <div class="mt-6 flex flex-wrap items-center gap-2">
                     <button wire:loading.attr="disabled" wire:click="accept" class="lime-button">Accept invitation <span>→</span></button>
                     <a href="{{ route('marketplace') }}" class="outline-button">Back to marketplace</a>

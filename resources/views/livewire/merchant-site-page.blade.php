@@ -46,7 +46,7 @@
                                 <dt class="field-label">Record value</dt>
                                 <dd class="flex items-center gap-2">
                                     <code class="min-w-0 flex-1 break-all font-mono text-xs text-[#315f43]">{{ $verificationInstructions['record_value'] ?? '' }}</code>
-                                    <button type="button" x-data="copyButton(@js($verificationInstructions['record_value'] ?? ''))" x-on:click="copy" class="shrink-0 rounded-full border border-[#c7d9c3] px-3 py-1.5 text-[10px] font-bold text-[#315f43]"><span x-show="! copied">Copy</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                                    <button type="button" x-data="copyButton" data-copy-value="{{ $verificationInstructions['record_value'] ?? '' }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="shrink-0 rounded-full border border-[#c7d9c3] px-3 py-1.5 text-[10px] font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                                 </dd>
                             </div>
                         </dl>
@@ -59,7 +59,7 @@
                                 <dt class="field-label">File contents</dt>
                                 <dd class="flex items-center gap-2">
                                     <code class="min-w-0 flex-1 break-all font-mono text-xs text-[#315f43]">{{ $verificationInstructions['content'] ?? '' }}</code>
-                                    <button type="button" x-data="copyButton(@js($verificationInstructions['content'] ?? ''))" x-on:click="copy" class="shrink-0 rounded-full border border-[#c7d9c3] px-3 py-1.5 text-[10px] font-bold text-[#315f43]"><span x-show="! copied">Copy</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                                    <button type="button" x-data="copyButton" data-copy-value="{{ $verificationInstructions['content'] ?? '' }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="shrink-0 rounded-full border border-[#c7d9c3] px-3 py-1.5 text-[10px] font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                                 </dd>
                             </div>
                         </dl>
@@ -70,7 +70,7 @@
                             <p class="field-label">Meta tag</p>
                             <div class="mt-2 flex items-start gap-2">
                                 <pre class="min-w-0 flex-1 overflow-x-auto rounded-xl bg-[#082d25] p-3 font-mono text-xs leading-5 text-[#d9efe0]">{{ $verificationInstructions['html'] }}</pre>
-                                <button type="button" x-data="copyButton(@js($verificationInstructions['html']))" x-on:click="copy" class="shrink-0 rounded-full border border-[#c7d9c3] px-3 py-1.5 text-[10px] font-bold text-[#315f43]"><span x-show="! copied">Copy</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                                <button type="button" x-data="copyButton" data-copy-value="{{ $verificationInstructions['html'] }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="shrink-0 rounded-full border border-[#c7d9c3] px-3 py-1.5 text-[10px] font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                             </div>
                         </div>
                     @endisset
@@ -96,7 +96,7 @@
                 <p class="eyebrow text-[#52764e]">New catalog token — shown once</p>
                 <div class="mt-2 flex items-center gap-2">
                     <code class="min-w-0 flex-1 break-all font-mono text-xs text-[#315f43]">{{ $rotatedToken }}</code>
-                    <button type="button" x-data="copyButton(@js($rotatedToken))" x-on:click="copy" class="shrink-0 rounded-full bg-[#315f43] px-3.5 py-2 text-[10px] font-bold text-white"><span x-show="! copied">Copy</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                    <button type="button" x-data="copyButton" data-copy-value="{{ $rotatedToken }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="shrink-0 rounded-full bg-[#315f43] px-3.5 py-2 text-[10px] font-bold text-white"><span x-show="! copied && ! failed">Copy</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                 </div>
                 <p class="mt-2 text-[11px] text-[#52764e]">Store it in your merchant app now. It cannot be shown again.</p>
             </div>
@@ -149,15 +149,16 @@
                         <div><dt class="field-label">Commission</dt><dd class="font-bold">{{ $money->money((int) $statement->commission_minor, $statement->currency) }}</dd></div>
                         <div><dt class="field-label">Network fee</dt><dd class="font-bold">{{ $money->money((int) $statement->fee_minor, $statement->currency) }}</dd></div>
                         <div><dt class="field-label">Payout</dt><dd class="font-bold text-[#315f43]">{{ $money->money((int) $statement->payout_minor, $statement->currency) }}</dd></div>
-                        <div><dt class="field-label">Due</dt><dd class="font-bold">{{ $statement->due_at?->format('j M Y') ?? '—' }}</dd></div>
+                        <div><dt class="field-label">Due</dt><dd class="font-bold">{{ $statement->due_at?->setTimezone(config('app.display_timezone'))->format('j M Y') ?? '—' }}</dd></div>
                     </dl>
                     @if($statement->paid_at !== null)
-                        <p class="mt-3 text-[11px] font-bold text-[#315f43]">Paid {{ $statement->paid_at->format('j M Y') }}</p>
+                        <p class="mt-3 text-[11px] font-bold text-[#315f43]">Paid {{ $statement->paid_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>
                     @endif
                 </article>
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No statements issued yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $statements->links() }}</div>
         </div>
     </section>
 
@@ -178,6 +179,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No offers yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $offers->links() }}</div>
         </div>
     </section>
 

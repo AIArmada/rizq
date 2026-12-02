@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Data\LegStatus;
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
+use Illuminate\Pagination\LengthAwarePaginator;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
@@ -16,6 +20,8 @@ use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\DeleteCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackEndpoint;
 use Carbon\CarbonImmutable;
+use AIArmada\Links\Models\LinkClick;
+use AIArmada\CommerceSupport\Support\MoneyFormatter;
 use Illuminate\Support\Collection;
 
 final class AffiliateDashboardService
@@ -96,10 +102,7 @@ final class AffiliateDashboardService
             ->with('offer')->latest()->limit(20)->get();
     }
 
-    /**
-     * @return Collection<int, AffiliateOfferCoupon>
-     */
-    public function coupons(string $affiliateId): Collection
+    public function paginateCoupons(string $affiliateId): LengthAwarePaginator
     {
         $now = CarbonImmutable::now();
 
@@ -113,15 +116,12 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer')
-            ->latest()
-            ->get();
+            ->with('offer:id,name')
+            ->latest()->orderBy('id')
+            ->paginate(12, pageName: 'couponsPage');
     }
 
-    /**
-     * @return Collection<int, AffiliateOfferDeal>
-     */
-    public function deals(string $affiliateId): Collection
+    public function paginateDeals(string $affiliateId): LengthAwarePaginator
     {
         $now = CarbonImmutable::now();
 
@@ -135,20 +135,18 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer')
-            ->latest()
-            ->get();
+            ->with('offer:id,name')
+            ->latest()->orderBy('id')
+            ->paginate(12, pageName: 'dealsPage');
     }
 
-    /**
-     * @return Collection<int, CreatorPostbackEndpoint>
-     */
-    public function postbackEndpoints(string $affiliateId): Collection
+    public function paginatePostbackEndpoints(string $affiliateId): LengthAwarePaginator
     {
         return CreatorPostbackEndpoint::query()
             ->where('affiliate_id', $affiliateId)
             ->latest()
-            ->get();
+            ->orderBy('id')
+            ->paginate(24);
     }
 
     /**
@@ -157,7 +155,7 @@ final class AffiliateDashboardService
      * @param  Collection<int, CreatorPostbackEndpoint>  $endpoints
      * @return array<string, AffiliateOffer>
      */
-    public function postbackEndpointOffers(Collection $endpoints): array
+    public function postbackEndpointOffers(string $affiliateId, Collection $endpoints): array
     {
         $offerIds = $endpoints->pluck('offer_id')->filter()->unique()->values();
 
@@ -168,6 +166,7 @@ final class AffiliateDashboardService
         return AffiliateOffer::query()
             ->withoutOwnerScope()
             ->whereIn('id', $offerIds->all())
+            ->whereIn('id', $this->approvedOfferIdsQuery($affiliateId))
             ->get()
             ->keyBy(fn (AffiliateOffer $offer): string => (string) $offer->getKey())
             ->all();
@@ -180,16 +179,12 @@ final class AffiliateDashboardService
     {
         $endpointIds = CreatorPostbackEndpoint::query()
             ->where('affiliate_id', $affiliateId)
-            ->pluck('id');
-
-        if ($endpointIds->isEmpty()) {
-            return collect();
-        }
+            ->select('id');
 
         return CreatorPostbackDelivery::query()
-            ->whereIn('endpoint_id', $endpointIds->all())
-            ->with('endpoint')
+            ->whereIn('endpoint_id', $endpointIds)
             ->latest()
+            ->orderBy('id')
             ->limit($limit)
             ->get();
     }
@@ -199,6 +194,10 @@ final class AffiliateDashboardService
      */
     public function createPostbackEndpoint(string $affiliateId, array $data): CreatorPostbackEndpoint
     {
+        $offerId = $data['offer_id'] ?? null;
+
+        abort_if($offerId !== null && (! is_string($offerId) || ! app(EnrollmentApi::class)->isApprovedForOfferUnscoped($offerId, $affiliateId)), 422, 'Choose an offer you are approved to promote.');
+
         return $this->configureCreatorPostback->execute($affiliateId, $data);
     }
 
@@ -210,6 +209,21 @@ final class AffiliateDashboardService
         abort_unless((string) $endpoint->affiliate_id === $affiliateId, 403, 'Unauthorized postback endpoint.');
 
         $this->deleteCreatorPostback->execute($endpointId);
+    }
+
+    public function approvedPostbackOffers(string $affiliateId): Collection
+    {
+        return AffiliateOffer::query()->withoutOwnerScope()
+            ->whereIn('id', $this->approvedOfferIdsQuery($affiliateId))
+            ->orderBy('name')->orderBy('id')->get(['id', 'name']);
+    }
+
+    private function approvedOfferIdsQuery(string $affiliateId): \Illuminate\Database\Eloquent\Builder
+    {
+        return AffiliateOfferApplication::query()->withoutOwnerScope()
+            ->where('affiliate_id', $affiliateId)
+            ->where('status', ApplicationStatus::Approved)
+            ->select('offer_id');
     }
 
     /** @param array<string, int> $amounts */
@@ -231,8 +245,10 @@ final class AffiliateDashboardService
     {
         return AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
-            ->with(['offer', 'link'])
+            ->whereNotNull('link_id')
+            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
+            ->orderBy('id')
             ->limit($limit)
             ->get()
             ->map(fn (AffiliateOfferLink $link): AffiliateOfferLink => $this->decorateLink($link))
@@ -247,8 +263,10 @@ final class AffiliateDashboardService
         return AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
             ->where('offer_id', $offerId)
-            ->with(['offer', 'link'])
+            ->whereNotNull('link_id')
+            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
+            ->orderBy('id')
             ->limit($limit)
             ->get()
             ->map(fn (AffiliateOfferLink $link): AffiliateOfferLink => $this->decorateLink($link))
@@ -260,28 +278,33 @@ final class AffiliateDashboardService
      */
     public function clicksTrend(string $affiliateId, int $days = 7): array
     {
-        $start = now()->subDays($days - 1)->startOfDay();
+        $days = max(1, min(30, $days));
+        $start = CarbonImmutable::now(config('app.display_timezone'))->subDays($days - 1)->startOfDay();
+        $linkIds = AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)
+            ->whereNotNull('link_id')->select('link_id');
+        $query = LinkClick::query()->whereIn('link_id', $linkIds)
+            ->where('is_bot', false)
+            ->where('occurred_at', '>=', $start->utc())
+            ->where('occurred_at', '<', $start->addDays($days)->utc())
+            ->toBase();
 
-        $totals = AffiliateOfferLink::query()
-            ->where('affiliate_id', $affiliateId)
-            ->with(['link.clicks' => fn ($query) => $query
-                ->where('is_bot', false)
-                ->where('occurred_at', '>=', $start)])
-            ->get()
-            ->flatMap(fn (AffiliateOfferLink $link) => $link->link?->clicks ?? collect())
-            ->groupBy(fn ($click): string => $click->occurred_at?->format('Y-m-d') ?? now()->format('Y-m-d'))
-            ->map(fn (Collection $day): int => $day->count());
+        $dates = [];
 
-        return collect(range(0, $days - 1))
-            ->map(function (int $offset) use ($start, $totals): array {
-                $date = $start->copy()->addDays($offset);
+        for ($offset = 0; $offset < $days; $offset++) {
+            $date = $start->copy()->addDays($offset);
+            $dates[] = $date;
+            $query->selectRaw(
+                'sum(case when occurred_at >= ? and occurred_at < ? then 1 else 0 end) as day_'.$offset,
+                [$date->utc(), $date->addDay()->utc()],
+            );
+        }
 
-                return [
-                    'label' => $date->format('D'),
-                    'value' => (int) $totals->get($date->format('Y-m-d'), 0),
-                ];
-            })
-            ->all();
+        $totals = $query->first();
+
+        return array_map(static fn ($date, int $offset): array => [
+            'label' => $date->format('D'),
+            'value' => (int) ($totals->{'day_'.$offset} ?? 0),
+        ], $dates, array_keys($dates));
     }
 
     public function money(int $minor, string $currency = 'MYR'): string
@@ -289,7 +312,7 @@ final class AffiliateDashboardService
         $symbols = ['MYR' => 'RM', 'USD' => '$', 'SGD' => 'S$', 'EUR' => '€', 'GBP' => '£'];
         $symbol = $symbols[strtoupper($currency)] ?? strtoupper($currency);
 
-        return $symbol.' '.number_format($minor / 100, 2);
+        return $symbol.' '.MoneyFormatter::decimalFromMinor($minor, $currency);
     }
 
     private function decorateLink(AffiliateOfferLink $link): AffiliateOfferLink

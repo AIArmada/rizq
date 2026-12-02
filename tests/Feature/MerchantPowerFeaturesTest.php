@@ -351,8 +351,8 @@ describe('draft power settings feed the package evaluators', function (): void {
                 'name' => 'Launch bonus',
                 'bonus_rate_bp' => '500',
                 'bonus_fixed_minor' => '',
-                'starts_at' => '',
-                'ends_at' => '',
+                'starts_at' => '2026-12-03T08:30',
+                'ends_at' => '2026-12-04T18:00',
             ]])
             ->set('eventRates', [
                 ['event_type' => 'purchase', 'rate_base_bp' => '', 'rate_fixed_minor' => '1500'],
@@ -375,6 +375,8 @@ describe('draft power settings feed the package evaluators', function (): void {
             ->and($offer->active_promotions)->toHaveCount(1)
             ->and($offer->active_promotions[0]['name'])->toBe('Launch bonus')
             ->and($offer->active_promotions[0]['bonus_rate_bp'])->toBe(500)
+            ->and($offer->active_promotions[0]['starts_at'])->toBe('2026-12-03T00:30:00+00:00')
+            ->and($offer->active_promotions[0]['ends_at'])->toBe('2026-12-04T10:00:00+00:00')
             ->and($offer->event_rates)->toMatchArray([
                 'purchase' => ['rate_fixed_minor' => 1500],
                 'subscription' => ['rate_base_bp' => 800],
@@ -626,6 +628,7 @@ describe('cross-merchant isolation', function (): void {
             fn () => $service->rotateCatalogToken($intruder, (string) $site->getKey()),
             fn () => $service->updateSettlementSettings($intruder, (string) $site->getKey(), ['default_locking_days' => 30]),
             fn () => $service->statementsForSite($intruder, $site),
+            fn () => $service->paginateOffersForSite($intruder, $site),
         ] as $attempt) {
             try {
                 $attempt();
@@ -668,14 +671,11 @@ describe('cross-merchant isolation', function (): void {
         foreach ([
             fn () => $service->offerFor($intruder, (string) $offer->getKey()),
             fn () => $service->updateOffer($intruder, (string) $offer->getKey(), ['allow_deep_linking' => false]),
-            fn () => $service->offerMetric($intruder, $offer),
-            fn () => $service->invitationsForOffer($intruder, (string) $offer->getKey()),
+            fn () => $service->offerDetailsFor($intruder, (string) $offer->getKey()),
             fn () => $service->inviteToOffer($intruder, (string) $offer->getKey(), 'shared-creator@example.com'),
             fn () => $service->revokeInvitation($intruder, (string) $offer->getKey(), (string) $invitation->getKey()),
-            fn () => $service->dealsForOffer($intruder, (string) $offer->getKey()),
             fn () => $service->upsertDeal($intruder, (string) $offer->getKey(), 'shared-creator@example.com', ['rate_base_bp' => 9000]),
             fn () => $service->revokeDeal($intruder, (string) $offer->getKey(), (string) $deal->getKey()),
-            fn () => $service->couponsForOffer($intruder, (string) $offer->getKey()),
             fn () => $service->assignCoupon($intruder, (string) $offer->getKey(), 'shared-creator@example.com', 'HACKED10'),
             fn () => $service->revokeCoupon($intruder, (string) $offer->getKey(), (string) $coupon->getKey()),
         ] as $attempt) {
@@ -734,4 +734,35 @@ describe('cross-merchant isolation', function (): void {
             ->and($foreignDeal->fresh()->is_active)->toBeTrue()
             ->and($foreignCoupon->fresh()->is_active)->toBeTrue();
     });
+});
+
+test('clearing settlement fields removes the existing cap and currency', function (): void {
+    $merchant = User::factory()->create();
+    $site = powerSite($merchant, ['monthly_spend_cap_minor' => 250000, 'budget_currency' => 'USD']);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
+        ->set('settlement_spend_cap_minor', '')
+        ->set('settlement_budget_currency', '')
+        ->call('saveSettlementSettings')
+        ->assertSee('Settlement and budget settings saved.');
+
+    expect($site->refresh()->monthly_spend_cap_minor)->toBeNull()
+        ->and($site->budget_currency)->toBeNull();
+});
+
+test('an offer review cannot mutate another offer application even for the same merchant', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = powerSite($merchant);
+    $offer = powerMerchantOffer($site);
+    $other = powerMerchantOffer($site);
+    $application = \AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication::factory()
+        ->forOffer($other)->forAffiliateId((string) $creator->getKey())->pending()->create();
+
+    expect(fn () => app(AffiliateMerchantService::class)->reviewApplication(
+        $merchant, (string) $offer->getKey(), (string) $application->getKey(), true,
+    ))->toThrow(HttpException::class);
+
+    expect($application->refresh()->status)->toBe(\AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending);
 });

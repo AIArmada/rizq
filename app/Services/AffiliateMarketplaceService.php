@@ -30,6 +30,10 @@ use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\CommerceSupport\Support\PublicHandle;
+use AIArmada\CommerceSupport\Support\LikeSearch;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -46,55 +50,64 @@ final class AffiliateMarketplaceService
         private readonly OfferDiscoveryQuery $discovery,
         private readonly OfferMetricsQuery $metrics,
         private readonly EvaluateActivePromotion $promotions,
+        private readonly EnrollmentApi $enrollment,
     ) {}
 
-    /**
-     * @return Collection<int, AffiliateOffer>
-     */
-    public function publicOffers(?string $search = null): Collection
+    public function publicOfferQuery(?string $search = null): Builder
     {
         return AffiliateOffer::query()
             ->withoutOwnerScope()
             ->where('status', OfferStatus::Published)
             ->where('visibility', OfferVisibility::Public)
             ->whereSiteVerified()
-            ->when($search, fn ($query, string $value) => $query->where(function ($inner) use ($value): void {
-                $inner->where('name', 'like', '%'.$value.'%')
-                    ->orWhere('description', 'like', '%'.$value.'%');
-            }))
-            ->with(['site', 'category', 'creatives'])
-            ->withCount('applications')
+            ->when($search !== null && mb_trim($search) !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
+                $pattern = LikeSearch::contains(mb_trim($search));
+                LikeSearch::whereLike($inner, 'name', $pattern);
+                LikeSearch::orWhereLike($inner, 'description', $pattern);
+            }));
+    }
+
+    public function publicOffers(?string $search, int $limit): Collection
+    {
+        return $this->publicOfferQuery($search)
+            ->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->orderBy('id')
+            ->limit(max(1, min(24, $limit)))->get();
+    }
+
+    private function orderedPublicOffers(?string $search = null): Builder
+    {
+        return $this->publicOfferQuery($search)
+            ->with(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
             ->orderByDesc('is_featured')
             ->orderByDesc('rate_base_bp')
-            ->get();
+            ->orderBy('id');
     }
 
     /**
-     * @return Collection<int, AffiliateOffer>
+     * @return array{offers: EloquentCollection<int, AffiliateOffer>, nextCursor: ?string}
      */
-    public function discoverOffers(OfferDiscoveryFilter $filter): Collection
+    public function discoverOffers(OfferDiscoveryFilter $filter): array
     {
-        $records = $this->discovery->execute($filter);
+        $page = $this->discovery->execute($filter);
+        $records = $page->offers;
 
         if ($records === []) {
-            return new EloquentCollection;
+            return ['offers' => new EloquentCollection, 'nextCursor' => $page->nextCursor];
         }
 
         $ids = array_map(static fn (OfferRecord $record): string => $record->id, $records);
 
-        $offers = AffiliateOffer::query()
-            ->withoutOwnerScope()
+        $offers = $this->publicOfferQuery()
             ->whereIn('id', $ids)
-            ->with(['site', 'category', 'creatives'])
-            ->withCount('applications')
+            ->with(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
             ->get()
             ->keyBy(static fn (AffiliateOffer $offer): string => (string) $offer->getKey());
 
-        return new EloquentCollection(collect($records)
+        return ['offers' => new EloquentCollection(collect($records)
             ->map(static fn (OfferRecord $record): ?AffiliateOffer => $offers->get($record->id))
             ->filter(static fn (?AffiliateOffer $offer): bool => $offer instanceof AffiliateOffer)
             ->values()
-            ->all());
+            ->all()), 'nextCursor' => $page->nextCursor];
     }
 
     /**
@@ -250,7 +263,6 @@ final class AffiliateMarketplaceService
             ->whereKey($offerId)
             ->where('status', OfferStatus::Published)
             ->whereSiteVerified()
-            ->with(['site', 'category', 'creatives'])
             ->first();
 
         abort_unless($offer instanceof AffiliateOffer, 404);
@@ -260,6 +272,7 @@ final class AffiliateMarketplaceService
         }
 
         $hasApplication = AffiliateOfferApplication::query()
+            ->withoutOwnerScope()
             ->where('offer_id', $offer->getKey())
             ->where('affiliate_id', $affiliateId)
             ->exists();
@@ -277,25 +290,24 @@ final class AffiliateMarketplaceService
         abort(404);
     }
 
-    /**
-     * @return Collection<int, AffiliateSite>
-     */
-    public function publicSites(?string $search = null): Collection
+    public function paginatePublicSites(?string $search = null): LengthAwarePaginator
     {
         return AffiliateSite::query()
             ->withoutOwnerScope()
             ->where('status', SiteStatus::Verified)
             ->whereNotNull('verified_at')
-            ->when($search, fn ($query, string $value) => $query->where(function ($inner) use ($value): void {
-                $inner->where('name', 'like', '%'.$value.'%')
-                    ->orWhere('description', 'like', '%'.$value.'%')
-                    ->orWhere('domain', 'like', '%'.$value.'%');
+            ->when($search !== null && mb_trim($search) !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
+                $pattern = LikeSearch::contains(mb_trim($search));
+                LikeSearch::whereLike($inner, 'name', $pattern);
+                LikeSearch::orWhereLike($inner, 'description', $pattern);
+                LikeSearch::orWhereLike($inner, 'domain', $pattern);
             }))
             ->withCount(['offers' => fn ($query) => $query
                 ->where('status', OfferStatus::Published)
                 ->where('visibility', OfferVisibility::Public)])
             ->orderBy('name')
-            ->get();
+            ->orderBy('id')
+            ->paginate(24);
     }
 
     public function publicSite(string $siteId): AffiliateSite
@@ -308,24 +320,9 @@ final class AffiliateMarketplaceService
             ->firstOrFail();
     }
 
-    /**
-     * @return Collection<int, AffiliateOffer>
-     */
-    public function publicOffersForSite(AffiliateSite $site): Collection
+    public function paginatePublicOffersForSite(AffiliateSite $site): LengthAwarePaginator
     {
-        return $this->publicOffers()->where('site_id', $site->getKey())->values();
-    }
-
-    public function publicOffer(string $offerId): AffiliateOffer
-    {
-        return AffiliateOffer::query()
-            ->withoutOwnerScope()
-            ->whereKey($offerId)
-            ->where('status', OfferStatus::Published)
-            ->where('visibility', OfferVisibility::Public)
-            ->whereSiteVerified()
-            ->with(['site', 'category', 'creatives'])
-            ->firstOrFail();
+        return $this->orderedPublicOffers()->where('site_id', $site->getKey())->paginate(24);
     }
 
     /**
@@ -340,12 +337,7 @@ final class AffiliateMarketplaceService
             return [];
         }
 
-        return AffiliateOfferApplication::query()
-            ->where('affiliate_id', $affiliateId)
-            ->whereIn('offer_id', $ids)
-            ->get(['offer_id', 'status'])
-            ->mapWithKeys(fn (AffiliateOfferApplication $application): array => [$application->offer_id => $application->status])
-            ->all();
+        return array_filter($this->enrollment->applicationStatusMap($affiliateId, $ids));
     }
 
     public function applyToOffer(string $affiliateId, string $offerId, ?string $reason = null, ?string $invitationToken = null): AffiliateOfferApplication
@@ -357,20 +349,22 @@ final class AffiliateMarketplaceService
 
     public function ensureDefaultLink(string $affiliateId, string $offerId): AffiliateOfferLink
     {
-        $existing = AffiliateOfferLink::query()
-            ->where('affiliate_id', $affiliateId)
-            ->where('offer_id', $offerId)
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->first();
+        $offer = $this->accessibleOffer($offerId, $affiliateId);
 
-        if ($existing instanceof AffiliateOfferLink) {
-            return $existing;
-        }
+        return (new User)->getConnection()->transaction(function () use ($affiliateId, $offer): AffiliateOfferLink {
+            User::query()->whereKey($affiliateId)->lockForUpdate()->firstOrFail();
 
-        return $this->createOfferLink->execute((string) $this->accessibleOffer($offerId, $affiliateId)->getKey(), $affiliateId, [
-            'metadata' => ['created_from' => 'auto_default'],
-        ]);
+            $existing = $this->activeCreatorLinks($affiliateId)
+                ->where('offer_id', $offer->getKey())
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->first();
+
+            return $existing ?? $this->createOfferLink->execute((string) $offer->getKey(), $affiliateId, [
+                'link_style' => 'short',
+                'metadata' => ['created_from' => 'auto_default'],
+            ]);
+        });
     }
 
     /**
@@ -387,11 +381,34 @@ final class AffiliateMarketplaceService
 
         $urls = [];
 
-        foreach (AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->whereIn('offer_id', $ids)->with('link')->orderBy('created_at')->orderBy('id')->get()->unique('offer_id') as $link) {
+        $ranked = $this->activeCreatorLinks($affiliateId)
+            ->whereIn('offer_id', $ids)
+            ->select('id')
+            ->selectRaw('row_number() over (partition by offer_id order by created_at, id) as link_rank')
+            ->toBase();
+
+        $firstIds = $ranked->getConnection()->query()
+            ->fromSub($ranked, 'ranked_links')
+            ->where('link_rank', 1)
+            ->select('id');
+
+        foreach (AffiliateOfferLink::query()->withoutOwnerScope()->whereIn('id', $firstIds)->with(['link' => fn ($query) => $query->withoutOwnerScope()])->get() as $link) {
             $urls[(string) $link->offer_id] = $this->offerTrackingUrl($link);
         }
 
         return $urls;
+    }
+
+    private function activeCreatorLinks(string $affiliateId): Builder
+    {
+        return AffiliateOfferLink::query()
+            ->withoutOwnerScope()
+            ->where('affiliate_id', $affiliateId)
+            ->where('is_active', true)
+            ->whereHas('link', fn ($query) => $query->withoutOwnerScope()
+                ->whereNull('deactivated_at')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
+                ->where(fn ($query) => $query->whereNull('max_clicks')->orWhereColumn('human_clicks', '<', 'max_clicks')));
     }
 
     public function generateUniqueHandle(string $name): string
@@ -419,13 +436,7 @@ final class AffiliateMarketplaceService
     public function createOfferLink(string $affiliateId, string $offerId, ?string $subId = null, ?string $customParameters = null, ?string $linkStyle = null, ?string $linkLabel = null, ?string $subId2 = null, ?string $subId3 = null): AffiliateOfferLink
     {
         $offer = $this->accessibleOffer($offerId, $affiliateId);
-        $application = AffiliateOfferApplication::query()
-            ->where('affiliate_id', $affiliateId)
-            ->where('offer_id', $offer->getKey())
-            ->where('status', ApplicationStatus::Approved)
-            ->first();
-
-        abort_unless($application instanceof AffiliateOfferApplication, 403, 'Apply and get approved before creating a link.');
+        abort_unless($this->enrollment->isApprovedForOfferUnscoped((string) $offer->getKey(), $affiliateId), 403, 'Apply and get approved before creating a link.');
 
         $options = [
             'sub_id' => $subId,
@@ -465,7 +476,8 @@ final class AffiliateMarketplaceService
 
     public function offerTrackingUrl(AffiliateOfferLink $link): string
     {
-        $tracked = $link->link ?? $link->link()->withoutOwnerScope()->first();
+        $link->loadMissing(['link' => fn ($query) => $query->withoutOwnerScope()]);
+        $tracked = $link->link;
 
         if ($tracked === null) {
             throw new RuntimeException('Offer link has no tracked link.');

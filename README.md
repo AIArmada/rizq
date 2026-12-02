@@ -4,9 +4,9 @@ Rizq is a creator-first affiliate network for turning trusted recommendations in
 
 ## Stack
 
-- Laravel 13 and PHP 8.5+
+- Laravel 13.40+ and PHP 8.5+
 - Livewire 4 with Tailwind CSS 4 and Vite
-- Filament 5 admin panel
+- Filament 5.11.1+ admin panel
 - AIArmada `affiliate-network` on `dev-main` (standalone marketplace; no engine install)
 - AIArmada Filament adapter plus Commerce Support and Links
 - Pest 5, Laravel Pint, and Laravel Boost
@@ -19,18 +19,19 @@ The project is intended to run through Laravel Herd at:
 http://rizq.test
 ```
 
-After cloning or linking the directory:
+Clone Rizq alongside Commerce (`../commerce`) and check out the Commerce commit pinned by `.github/workflows/commerce-integration.yml`. Install the committed dependency lockfile:
 
 ```bash
-composer install
 cp .env.example .env
+composer install
 php artisan key:generate
-php artisan migrate:fresh --seed --force
-npm install
+php artisan migrate
+php artisan db:seed
+npm ci
 npm run build
 ```
 
-The seed creates demo accounts, one verified merchant, three marketplace offers, tracked links, and posted conversion legs.
+The local/testing-only seed creates demo accounts, one verified merchant, three marketplace offers, tracked links, and posted conversion legs.
 
 Demo access:
 
@@ -72,8 +73,11 @@ the `cellmaxx` merchant store.
 Test-only pieces (safe to remove):
 
 - `RIZQ_ALLOW_TEST_DOMAINS=true` enables the package's
-  `PublicHttpUrlGuard::allowHostsForTesting(['.test'])` seam for catalog
+  `PublicHttpUrlGuard::allowHostsForTesting(['cellmaxx.test'])` seam for catalog
   sync (see `AppServiceProvider`).
 - `AFFILIATE_NETWORK_POSTBACKS_ENABLED=true` exposes the package merchant
   postback endpoint (`POST /api/affiliate-network/conversions`); merchants
-  authenticate with their site catalog token.
+  authenticate with their site catalog token. Conversion requests include `network_clicked_at` (ISO 8601) and `engine_touch_at` (ISO 8601 or explicit null) for Commerce last-touch attribution.
+- Tracking destinations must belong to the verified merchant domain.
+
+Commerce provisions dependency tables; Rizq does not duplicate these migrations. CI verifies fresh SQLite and PostgreSQL 17 schemas, locked dependency installation, and the full test suite on both engines. Users and session user references use UUID identifiers; application and PostgreSQL connections use UTC for consistent time comparisons. Creator dashboard calendar days, merchant promotion and coupon inputs, and workspace and Filament timestamp labels use `APP_DISPLAY_TIMEZONE` (Asia/Kuala_Lumpur by default). Existing deployments with integer user IDs require a separate schema assessment and are not supported by the fresh-schema migration path. No backfill or compatibility layer is included.

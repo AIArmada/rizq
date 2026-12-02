@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
@@ -12,6 +13,7 @@ use Livewire\Component;
 
 final class MarketplaceOfferPage extends Component
 {
+    #[\Livewire\Attributes\Locked]
     public string $offerId = '';
 
     #[Url(as: 'invite', except: '')]
@@ -57,7 +59,7 @@ final class MarketplaceOfferPage extends Component
             $this->message = $application->isApproved() ? 'Offer approved. It is ready for a deep link.' : 'Application sent for review.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -86,7 +88,7 @@ final class MarketplaceOfferPage extends Component
             $this->message = 'Deep link created. Copy it into your next post.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -101,7 +103,8 @@ final class MarketplaceOfferPage extends Component
     {
         $marketplace = app(AffiliateMarketplaceService::class);
         $affiliateId = $this->affiliateId();
-        $offer = $marketplace->accessibleOffer($this->offerId, $affiliateId, $this->invitationToken());
+        $offer = $marketplace->accessibleOffer($this->offerId, $affiliateId, $this->invitationToken())
+            ->load(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->with('media')]);
 
         return view('livewire.marketplace-offer-page', [
             'offer' => $offer,

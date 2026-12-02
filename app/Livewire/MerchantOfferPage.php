@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use AIArmada\AffiliateNetwork\Features\Sites\Api\SitesApi;
+use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantOfferPage extends Component
 {
+    use WithPagination;
+
+    #[\Livewire\Attributes\Locked]
     public string $offerId = '';
 
     public bool $requires_approval = true;
@@ -179,13 +183,21 @@ final class MerchantOfferPage extends Component
                 : 'Auto-approve enabled: new applications are approved instantly.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
     public function saveControls(AffiliateMerchantService $merchants): void
     {
         try {
+            $this->validate([
+                'daily_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'monthly_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'total_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'per_affiliate_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'monthly_payout_cap_minor' => ['nullable', 'integer', 'min:0'],
+                'total_payout_cap_minor' => ['nullable', 'integer', 'min:0'],
+            ]);
             $merchants->updateOffer(Auth::user(), $this->offerId, [
                 'requires_approval' => $this->requires_approval,
                 'allow_deep_linking' => $this->allow_deep_linking,
@@ -201,13 +213,34 @@ final class MerchantOfferPage extends Component
             $this->message = 'Offer controls and caps saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
     public function saveDraft(AffiliateMerchantService $merchants): void
     {
         try {
+            $this->validate([
+                'rate_base_bp' => ['nullable', 'integer', 'min:0'],
+                'rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
+                'cookie_days' => ['nullable', 'integer', 'min:0'],
+                'locking_days' => ['nullable', 'integer', 'min:0'],
+                'min_order_minor' => ['nullable', 'integer', 'min:0'],
+                'max_order_minor' => ['nullable', 'integer', 'min:0'],
+                'allowed_countries_csv' => ['nullable', 'string', 'max:1000'],
+                'allowed_channels_csv' => ['nullable', 'string', 'max:1000'],
+                'allowed_devices_csv' => ['nullable', 'string', 'max:1000'],
+                'promotions' => ['array', 'max:50'],
+                'promotions.*.name' => ['nullable', 'string', 'max:255'],
+                'promotions.*.bonus_rate_bp' => ['nullable', 'integer', 'min:0'],
+                'promotions.*.bonus_fixed_minor' => ['nullable', 'integer', 'min:0'],
+                'promotions.*.starts_at' => ['nullable', 'date'],
+                'promotions.*.ends_at' => ['nullable', 'date'],
+                'eventRates' => ['array', 'max:50'],
+                'eventRates.*.event_type' => ['nullable', 'string', 'max:100'],
+                'eventRates.*.rate_base_bp' => ['nullable', 'integer', 'min:0'],
+                'eventRates.*.rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
+            ]);
             $merchants->updateOffer(Auth::user(), $this->offerId, [
                 'name' => $this->name,
                 'description' => $this->description !== '' ? $this->description : null,
@@ -226,13 +259,17 @@ final class MerchantOfferPage extends Component
             $this->message = 'Draft updated.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
     public function createInvitation(AffiliateMerchantService $merchants): void
     {
         try {
+            $this->validate([
+                'invite_email' => ['nullable', 'email', 'max:255'],
+                'invite_expires_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            ]);
             $expiresAt = null;
             $days = $this->intOrNull($this->invite_expires_days);
 
@@ -250,10 +287,11 @@ final class MerchantOfferPage extends Component
 
             $this->reset(['invite_email', 'invite_expires_days']);
             $this->invite_auto_approve = true;
+            $this->resetPage('invitationsPage');
             $this->message = 'Invitation created.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -264,14 +302,17 @@ final class MerchantOfferPage extends Component
             $this->message = 'Invitation revoked.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
     public function saveDeal(AffiliateMerchantService $merchants): void
     {
         $this->validate([
-            'deal_affiliate_email' => ['required', 'email'],
+            'deal_affiliate_email' => ['required', 'email', 'max:255'],
+            'deal_rate_base_bp' => ['nullable', 'integer', 'min:0'],
+            'deal_rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
+            'deal_network_fee_bp' => ['nullable', 'integer', 'min:0', 'max:10000'],
         ]);
 
         try {
@@ -284,10 +325,11 @@ final class MerchantOfferPage extends Component
             ]);
 
             $this->reset(['deal_affiliate_email', 'deal_rate_base_bp', 'deal_rate_fixed_minor', 'deal_network_fee_bp', 'deal_notes']);
+            $this->resetPage('dealsPage');
             $this->message = 'Custom deal saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -298,7 +340,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Custom deal revoked.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -307,13 +349,14 @@ final class MerchantOfferPage extends Component
         $this->validate([
             'coupon_affiliate_email' => ['required', 'email'],
             'coupon_code' => ['required', 'string', 'max:64'],
+            'coupon_ends_at' => ['nullable', 'date'],
         ]);
 
         try {
             $endsAt = null;
 
             if ($this->coupon_ends_at !== '') {
-                $endsAt = CarbonImmutable::parse($this->coupon_ends_at);
+                $endsAt = CarbonImmutable::parse($this->coupon_ends_at, config('app.display_timezone'))->utc();
             }
 
             $merchants->assignCoupon(
@@ -325,10 +368,11 @@ final class MerchantOfferPage extends Component
             );
 
             $this->reset(['coupon_affiliate_email', 'coupon_code', 'coupon_ends_at']);
+            $this->resetPage('couponsPage');
             $this->message = 'Promo coupon assigned.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -339,32 +383,34 @@ final class MerchantOfferPage extends Component
             $this->message = 'Promo coupon revoked.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
     public function approveApplication(string $applicationId, AffiliateMerchantService $merchants): void
     {
         try {
-            $merchants->reviewApplication(Auth::user(), $applicationId, true);
+            $merchants->reviewApplication(Auth::user(), $this->offerId, $applicationId, true);
 
+            $this->resetPage('applicationsPage');
             $this->message = 'Application approved. The affiliate can now build tracking links.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
     public function rejectApplication(string $applicationId, AffiliateMerchantService $merchants): void
     {
         try {
-            $merchants->reviewApplication(Auth::user(), $applicationId, false, $this->rejection_reason);
+            $merchants->reviewApplication(Auth::user(), $this->offerId, $applicationId, false, $this->rejection_reason);
 
             $this->rejection_reason = '';
+            $this->resetPage('applicationsPage');
             $this->message = 'Application rejected.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -372,28 +418,9 @@ final class MerchantOfferPage extends Component
     {
         $merchants = app(AffiliateMerchantService::class);
         $user = Auth::user();
-        $offer = $merchants->offerFor($user, $this->offerId);
-        $invitations = $merchants->invitationsForOffer($user, $this->offerId);
-        $deals = $merchants->dealsForOffer($user, $this->offerId);
-        $coupons = $merchants->couponsForOffer($user, $this->offerId);
-        $affiliates = $merchants->affiliateDirectory(
-            $invitations->pluck('affiliate_id')
-                ->merge($deals->pluck('affiliate_id'))
-                ->merge($coupons->pluck('affiliate_id'))
-                ->all(),
-        );
-
         return view('livewire.merchant-offer-page', [
-            'offer' => $offer,
-            'stats' => $merchants->offerStats($user, $offer),
-            'metrics' => $merchants->offerMetric($user, $offer),
+            ...$merchants->offerDetailsFor($user, $this->offerId),
             'money' => app(AffiliateDashboardService::class),
-            'applications' => $merchants->pendingApplicationsForOffer($user, $this->offerId),
-            'invitations' => $invitations,
-            'deals' => $deals,
-            'coupons' => $coupons,
-            'affiliates' => $affiliates,
-            'siteIsVerified' => app(SitesApi::class)->isVerified((string) $offer->site_id),
         ])->layout('layouts.app');
     }
 
@@ -444,11 +471,11 @@ final class MerchantOfferPage extends Component
             }
 
             if (($promotion['starts_at'] ?? '') !== '') {
-                $entry['starts_at'] = CarbonImmutable::parse((string) $promotion['starts_at'])->toIso8601String();
+                $entry['starts_at'] = CarbonImmutable::parse((string) $promotion['starts_at'], config('app.display_timezone'))->utc()->toIso8601String();
             }
 
             if (($promotion['ends_at'] ?? '') !== '') {
-                $entry['ends_at'] = CarbonImmutable::parse((string) $promotion['ends_at'])->toIso8601String();
+                $entry['ends_at'] = CarbonImmutable::parse((string) $promotion['ends_at'], config('app.display_timezone'))->utc()->toIso8601String();
             }
 
             $promotions[] = $entry;
@@ -573,7 +600,7 @@ final class MerchantOfferPage extends Component
         }
 
         try {
-            return CarbonImmutable::parse($value)->format('Y-m-d\TH:i');
+            return CarbonImmutable::parse($value)->setTimezone(config('app.display_timezone'))->format('Y-m-d\TH:i');
         } catch (\Throwable) {
             return '';
         }

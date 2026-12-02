@@ -25,6 +25,7 @@
                         <option value="{{ $offer->id }}">{{ $offer->name }}</option>
                     @endforeach
                 </select>
+                @error('endpointOfferId')<p class="form-error">{{ $message }}</p>@enderror
             </div>
             <div>
                 <label class="field-label" for="httpMethod">HTTP method</label>
@@ -65,7 +66,7 @@
     <section class="mt-10">
         <div class="flex items-end justify-between gap-3">
             <div><p class="eyebrow">Configured endpoints</p><h2 class="mt-3 font-display text-3xl leading-none tracking-[-0.05em]">Where events go</h2></div>
-            <span class="text-xs font-bold text-[#668575]">{{ $endpoints->count() }} {{ \Illuminate\Support\Str::plural('endpoint', $endpoints->count()) }}</span>
+            <span class="text-xs font-bold text-[#668575]">{{ $endpoints->total() }} {{ \Illuminate\Support\Str::plural('endpoint', $endpoints->total()) }}</span>
         </div>
         <div class="mt-5 space-y-3">
             @forelse($endpoints as $endpoint)
@@ -84,7 +85,7 @@
                                     <span class="rounded-full bg-[#f1f5ed] px-2.5 py-1 text-[10px] font-bold text-[#527463]">{{ $eventType->label() }}</span>
                                 @endforeach
                             </div>
-                            <p class="mt-3 text-[10px] text-[#668575]">Added {{ $endpoint->created_at->format('j M Y') }}</p>
+                            <p class="mt-3 text-[10px] text-[#668575]">Added {{ $endpoint->created_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>
                         </div>
                         <button type="button" wire:click="deleteEndpoint('{{ $endpoint->id }}')" wire:loading.attr="disabled" class="shrink-0 rounded-full border border-[#edc0b8] bg-[#fff7f5] px-4 py-2 text-xs font-bold text-[#a44338] transition hover:border-[#a44338]">Delete</button>
                     </div>
@@ -93,6 +94,7 @@
                 <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-7 text-center text-sm text-[#5c7a6c]">No endpoints yet. Add one above to receive your first callback.</div>
             @endforelse
         </div>
+        <div class="mt-4">{{ $endpoints->links() }}</div>
     </section>
 
     <section class="mt-10 panel-card">
@@ -121,7 +123,7 @@
                             <td class="p-3">{{ $delivery->http_status ?? '—' }}</td>
                             <td class="p-3">{{ $delivery->attempts }}</td>
                             <td class="p-3 text-[#a44338]">{{ $delivery->last_error ?? '—' }}</td>
-                            <td class="p-3 whitespace-nowrap">{{ $delivery->created_at->format('j M Y H:i') }}</td>
+                            <td class="p-3 whitespace-nowrap">{{ $delivery->created_at->setTimezone(config('app.display_timezone'))->format('j M Y H:i') }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="py-8 text-[#668575]">No deliveries yet. Callbacks appear here once a conversion produces an event.</td></tr>

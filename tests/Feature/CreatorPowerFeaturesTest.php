@@ -6,6 +6,7 @@ use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
@@ -14,6 +15,7 @@ use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackEndpoint;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\CreatorPostbacksPage;
 use App\Livewire\MarketplaceOfferPage;
 use App\Models\User;
@@ -168,6 +170,7 @@ test('creator postback page shows delivery logs and deletes only owned endpoints
     $other = User::factory()->create();
     $offer = powerOffer(AffiliateSite::factory()->verified()->create(), ['name' => 'Postback Scope Offer']);
 
+    AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)->approved()->create();
     $endpoint = CreatorPostbackEndpoint::factory()->forAffiliateId((string) $creator->id)->create([
         'offer_id' => $offer->getKey(),
     ]);
@@ -239,4 +242,56 @@ test('approved private offers unlock link studio through an application', functi
     $link = $marketplace->createOfferLink((string) $creator->id, (string) $offer->getKey());
 
     expect((string) $link->offer_id)->toBe((string) $offer->getKey());
+});
+
+test('creator postback offer scope requires an approved application', function (): void {
+    $creator = User::factory()->create();
+    $offer = powerOffer(AffiliateSite::factory()->verified()->create(), ['name' => 'Private postback offer']);
+    $data = [
+        'offer_id' => (string) $offer->getKey(),
+        'url_template' => 'https://hooks.test/rizq?leg={leg_id}',
+        'http_method' => 'POST',
+        'events' => [PostbackEventType::ConversionRecorded->value],
+    ];
+
+    $dashboard = app(AffiliateDashboardService::class);
+    expect(fn () => $dashboard->createPostbackEndpoint((string) $creator->id, $data))
+        ->toThrow(HttpException::class);
+    expect(CreatorPostbackEndpoint::query()->count())->toBe(0);
+
+    AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)->approved()->create();
+
+    $endpoint = $dashboard->createPostbackEndpoint((string) $creator->id, $data);
+    expect($endpoint->offer_id)->toBe($offer->getKey());
+});
+
+test('creator perks paginate independently and never expose another creator records', function (): void {
+    $creator = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+
+    foreach (range(1, 13) as $index) {
+        $offer = powerOffer($site, ['name' => sprintf('Perk offer %02d', $index)]);
+        AffiliateOfferCoupon::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)
+            ->withCode(sprintf('PERK%02d', $index))->create(['created_at' => now()->addSeconds($index)]);
+        AffiliateOfferDeal::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)
+            ->percentage(1000 + $index)->create(['created_at' => now()->addSeconds($index)]);
+    }
+
+    $foreign = powerOffer($site, ['name' => 'Foreign perk']);
+    AffiliateOfferCoupon::factory()->forOffer($foreign)->forAffiliateId((string) $other->id)->withCode('FOREIGNPERK')->create();
+    AffiliateOfferDeal::factory()->forOffer($foreign)->forAffiliateId((string) $other->id)->percentage(9000)->create();
+
+    $service = app(AffiliateDashboardService::class);
+    expect($service->paginateCoupons((string) $creator->id)->total())->toBe(13)
+        ->and($service->paginateDeals((string) $creator->id)->total())->toBe(13);
+
+    Livewire::actingAs($creator)->test(AffiliateDashboardPage::class)
+        ->assertSee('PERK13')->assertDontSee('PERK01')->assertDontSee('FOREIGNPERK')
+        ->call('setPage', 2, 'couponsPage')
+        ->assertSee('PERK01')->assertDontSee('PERK13')
+        ->assertSee('10.13%')->assertDontSee('10.01%')
+        ->call('setPage', 2, 'dealsPage')
+        ->assertSee('10.01%')->assertDontSee('10.13%')
+        ->assertSee('PERK01')->assertDontSee('FOREIGNPERK')->assertDontSee('90.00%');
 });

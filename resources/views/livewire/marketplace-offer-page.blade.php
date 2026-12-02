@@ -51,7 +51,7 @@
             <div>
                 <p class="eyebrow text-[#52764e]">Active promotion</p>
                 <p class="mt-2 text-sm font-bold text-[#315f43]">{{ $promotion['name'] ?? $promotion['label'] ?? $promotion['title'] ?? 'Bonus earning window' }}</p>
-                @if(isset($promotion['ends_at']))<p class="mt-1 text-[11px] text-[#52764e]">Runs until {{ \Carbon\CarbonImmutable::parse($promotion['ends_at'])->format('j M Y') }}</p>@endif
+                @if(isset($promotion['ends_at']))<p class="mt-1 text-[11px] text-[#52764e]">Runs until {{ \Carbon\CarbonImmutable::parse($promotion['ends_at'])->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
             </div>
             <span class="rate-pill shrink-0">@if(isset($promotion['override_rate_bp'])){{ number_format(((int) $promotion['override_rate_bp']) / 100, 2) }}% override @elseif(isset($promotion['bonus_rate_bp']))+{{ number_format(((int) $promotion['bonus_rate_bp']) / 100, 2) }}% bonus @elseif(isset($promotion['bonus_fixed_minor']))+{{ app(\App\Services\AffiliateDashboardService::class)->money((int) $promotion['bonus_fixed_minor'], $offer->currency ?? 'MYR') }} bonus @elseif(isset($promotion['multiplier'])){{ number_format((float) $promotion['multiplier'], 2) }}× multiplier @else Limited-time bonus @endif</span>
         </section>
@@ -119,7 +119,7 @@
                 @foreach($coupons as $coupon)
                     <span wire:key="offer-coupon-{{ $coupon->id }}" class="inline-flex items-center gap-2 rounded-full border border-[#dbe6dc] bg-[#fbfcf9] px-3 py-2">
                         <span class="font-mono text-xs font-bold text-[#315f43]">{{ $coupon->code }}</span>
-                        <button type="button" x-data="copyButton(@js($coupon->code))" x-on:click="copy" class="text-[10px] font-bold text-[#527463]"><span x-show="! copied">Copy</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                        <button type="button" x-data="copyButton" data-copy-value="{{ $coupon->code }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="text-[10px] font-bold text-[#527463]"><span x-show="! copied && ! failed">Copy</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                     </span>
                 @endforeach
             </div>
@@ -148,21 +148,21 @@
                     @if(in_array($creative->type, [\AIArmada\AffiliateNetwork\Data\CreativeType::Banner, \AIArmada\AffiliateNetwork\Data\CreativeType::Image], true) && $assetUrl)
                         <img src="{{ $assetUrl }}" alt="{{ $creative->name }}" class="mt-4 w-full rounded-xl border border-[#dbe6dc] object-cover" loading="lazy">
                         <p class="mt-2 text-xs text-[#668575]">@if($creative->width && $creative->height){{ $creative->width }} × {{ $creative->height }} · @endif<a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">Open full size ↗</a></p>
-                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($assetUrl))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy image URL</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
+                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton" data-copy-value="{{ $assetUrl }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy image URL</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button></div>
                     @elseif(in_array($creative->type, [\AIArmada\AffiliateNetwork\Data\CreativeType::Text, \AIArmada\AffiliateNetwork\Data\CreativeType::Email], true) && $creative->description)
                         <p class="mt-4 rounded-xl bg-[#f1f5ed] p-4 text-sm leading-6 text-[#3c5a4d]">{{ $creative->description }}</p>
-                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($creative->description))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy text</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
+                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton" data-copy-value="{{ $creative->description }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy text</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button></div>
                     @elseif($creative->type === \AIArmada\AffiliateNetwork\Data\CreativeType::Html && $creative->html_code)
                         <pre class="mt-4 overflow-x-auto rounded-xl bg-[#082d25] p-4 font-mono text-xs leading-5 text-[#d9efe0]">{{ $creative->html_code }}</pre>
-                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($creative->html_code))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy HTML</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
+                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton" data-copy-value="{{ $creative->html_code }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy HTML</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button></div>
                     @elseif($assetUrl)
                         <div class="mt-4"><a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">@if($creative->type === \AIArmada\AffiliateNetwork\Data\CreativeType::Video)Open video @elseif($creative->type === \AIArmada\AffiliateNetwork\Data\CreativeType::Document)Open document @elseOpen asset @endif↗</a></div>
-                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($assetUrl))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy URL</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
+                        <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton" data-copy-value="{{ $assetUrl }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy URL</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button></div>
                     @endif
                     @if($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved && $links->isNotEmpty())
                         @php($embedCode = app(\App\Services\AffiliateMarketplaceService::class)->creativeEmbedCode($creative, $links->first()->display_url))
                         @if($embedCode)
-                            <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($embedCode))" x-on:click="copy" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]"><span x-show="!copied">Copy embed code</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
+                            <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton" data-copy-value="{{ $embedCode }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]"><span x-show="! copied && ! failed">Copy embed code</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button></div>
                         @endif
                     @endif
                 </article>
@@ -203,7 +203,7 @@
                     <div class="sm:col-span-2"><label class="field-label" for="utmTerm">Term</label><input id="utmTerm" type="text" wire:model.blur="utm_term" class="form-input" placeholder="signal-booster" autocomplete="off"></div>
                 </div>
             </div>
-            @if($createdLink)<div class="mt-4 flex flex-col gap-3 rounded-2xl border border-[#bcd9a1] bg-[#effbdc] p-4 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><p class="eyebrow text-[#52764e]">Your new tracked link</p><p class="mt-1 truncate font-mono text-sm text-[#315f43]">{{ $createdLink }}</p></div><a href="{{ $createdLink }}" class="shrink-0 text-xs font-bold text-[#315f43]">Open link ↗</a><button type="button" x-data="copyButton(@js($createdLink))" x-on:click="copy" class="shrink-0 rounded-full bg-[#315f43] px-4 py-2 text-xs font-bold text-white"><span x-show="! copied">Copy link</span><span x-cloak x-show="copied">Copied ✓</span></button></div>@endif
+            @if($createdLink)<div class="mt-4 flex flex-col gap-3 rounded-2xl border border-[#bcd9a1] bg-[#effbdc] p-4 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><p class="eyebrow text-[#52764e]">Your new tracked link</p><p class="mt-1 truncate font-mono text-sm text-[#315f43]">{{ $createdLink }}</p></div><a href="{{ $createdLink }}" class="shrink-0 text-xs font-bold text-[#315f43]">Open link ↗</a><button type="button" x-data="copyButton" data-copy-value="{{ $createdLink }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="shrink-0 rounded-full bg-[#315f43] px-4 py-2 text-xs font-bold text-white"><span x-show="! copied && ! failed">Copy link</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button></div>@endif
             <div class="mt-6 space-y-3">
                 @forelse($links as $link)
                     <div wire:key="offer-link-{{ $link->id }}" class="flex items-center gap-3 rounded-2xl border border-[#dbe6dc] bg-white p-4 sm:gap-4">
@@ -212,7 +212,7 @@
                             <p class="truncate font-mono text-[10px] text-[#668575]">{{ $link->display_url }}</p>
                             <div class="mt-2 flex gap-4 text-xs font-bold text-[#315f43]">
                                 <a href="{{ $link->display_url }}">Open link ↗</a>
-                                <button type="button" x-data="copyButton(@js($link->display_url))" x-on:click="copy"><span x-show="!copied">Copy link</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                                <button type="button" x-data="copyButton" data-copy-value="{{ $link->display_url }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite"><span x-show="! copied && ! failed">Copy link</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                                 @if($link->sub_id)<span class="font-normal text-[#668575]">Campaign: {{ $link->sub_id }}</span>@endif
                                 @if($link->sub_id_2)<span class="font-normal text-[#668575]">Sub 2: {{ $link->sub_id_2 }}</span>@endif
                                 @if($link->sub_id_3)<span class="font-normal text-[#668575]">Sub 3: {{ $link->sub_id_3 }}</span>@endif

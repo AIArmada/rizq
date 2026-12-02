@@ -160,12 +160,12 @@
                     <p>Use the calculator to explore your potential earnings. Real offers. Real outcomes.</p>
                 </div>
 
-                <div class="home-calculator__controls">
+                <div class="home-calculator__controls" x-data="earningsCalculator">
                     <div class="home-calculator__inputs">
-                        <label for="monthly-referrals"><span>Monthly referrals</span><div class="home-range-row"><input id="monthly-referrals" name="monthlyReferrals" type="range" min="5" max="100" step="5" wire:model.live="monthlyReferrals"><output>{{ $monthlyReferrals }}</output></div></label>
-                        <label for="average-order-value"><span>Average order value</span><div class="home-value-input"><input id="average-order-value" name="averageOrderValue" type="number" min="25" max="2000" wire:model.live="averageOrderValue"><small>MYR</small></div></label>
+                        <label for="monthly-referrals"><span>Monthly referrals</span><div class="home-range-row"><input id="monthly-referrals" name="monthlyReferrals" type="range" min="5" max="100" step="5" value="25" x-model.number="monthlyReferrals"><output for="monthly-referrals" x-text="monthlyReferrals">25</output></div></label>
+                        <label for="average-order-value"><span>Average order value</span><div class="home-value-input"><input id="average-order-value" name="averageOrderValue" type="number" min="25" max="2000" value="180" x-model.number="averageOrderValue"><small>MYR</small></div></label>
                     </div>
-                    <div class="home-calculator__result"><div><span>Estimated monthly earnings</span><strong>{{ $estimatedEarnings }}</strong></div><small>Illustration at 10% · before fees</small></div>
+                    <div class="home-calculator__result"><div><span>Estimated monthly earnings</span><strong x-text="estimatedEarnings" aria-live="polite">RM 450</strong></div><small>Illustration at 10% · before fees</small></div>
                     <p class="home-calculator__note" aria-hidden="true">Small steps<br>&amp; a brighter you <span>↶</span></p>
                 </div>
             </div>

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantProfilePage extends Component
 {
+    use WithPagination;
+
+    #[\Livewire\Attributes\Locked]
     public string $siteId = '';
 
     public ?string $message = null;
@@ -32,7 +37,7 @@ final class MerchantProfilePage extends Component
             $this->message = $application->isApproved() ? 'Offer approved. It is ready for a deep link.' : 'Application sent for review.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -46,7 +51,7 @@ final class MerchantProfilePage extends Component
             $this->message = 'Deep link created. Copy it into your next post.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -62,14 +67,14 @@ final class MerchantProfilePage extends Component
         $marketplace = app(AffiliateMarketplaceService::class);
         $affiliateId = $this->affiliateId();
         $site = $marketplace->publicSite($this->siteId);
-        $offers = $marketplace->publicOffersForSite($site);
+        $offers = $marketplace->paginatePublicOffersForSite($site);
 
         return view('livewire.merchant-profile-page', [
             'site' => $site,
             'affiliateId' => $affiliateId,
             'offers' => $offers,
-            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
-            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
+            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->getCollection()->modelKeys()),
+            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->getCollection()->modelKeys()),
         ])->layout('layouts.app');
     }
 

@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use AIArmada\CommerceSupport\Support\PublicHandle;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Throwable;
 
 final class AffiliateDashboardPage extends Component
 {
+    use WithPagination;
+
     public string $offerSearch = '';
 
     public string $linkCampaign = '';
@@ -57,7 +61,7 @@ final class AffiliateDashboardPage extends Component
                 ? 'Approved. You can generate your offer link now.'
                 : 'Application sent. We will notify you when the merchant reviews it.';
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -70,7 +74,7 @@ final class AffiliateDashboardPage extends Component
             $this->createdLink = $marketplace->offerTrackingUrl($link);
             $this->message = 'Deep link created. Copy it into your next post.';
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -89,12 +93,12 @@ final class AffiliateDashboardPage extends Component
             'trend' => $dashboard->clicksTrend($affiliateId, $trendDays),
             'trendDays' => $trendDays,
             'links' => $dashboard->links($affiliateId),
-            'offers' => $offers = $marketplace->publicOffers($this->offerSearch),
+            'offers' => $offers = $marketplace->publicOffers($this->offerSearch, 3),
             'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
             'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
             'conversions' => $dashboard->conversions($affiliateId),
-            'coupons' => $dashboard->coupons($affiliateId),
-            'deals' => $dashboard->deals($affiliateId),
+            'coupons' => $dashboard->paginateCoupons($affiliateId),
+            'deals' => $dashboard->paginateDeals($affiliateId),
         ])->layout('layouts.app');
     }
 

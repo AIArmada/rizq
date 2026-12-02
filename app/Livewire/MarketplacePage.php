@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use AIArmada\AffiliateNetwork\Data\OfferDiscoveryFilter;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 final class MarketplacePage extends Component
@@ -30,6 +32,15 @@ final class MarketplacePage extends Component
     #[Url(as: 'sort', except: 'featured')]
     public string $sort = 'featured';
 
+    #[Locked]
+    public ?string $discoveryCursor = null;
+
+    #[Locked]
+    public ?string $nextDiscoveryCursor = null;
+
+    #[Locked]
+    public array $previousDiscoveryCursors = [];
+
     public ?string $message = null;
 
     public ?string $error = null;
@@ -45,7 +56,7 @@ final class MarketplacePage extends Component
             $this->message = $application->isApproved() ? 'Offer approved. It is ready for a deep link.' : 'Application sent for review.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -59,8 +70,37 @@ final class MarketplacePage extends Component
             $this->message = 'Deep link created. Copy it into your next post.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'categoryId', 'currency', 'approval', 'minRatePercent', 'sort'], true)) {
+            $this->resetDiscovery();
+        }
+    }
+
+    public function nextDiscoveryPage(): void
+    {
+        if ($this->nextDiscoveryCursor !== null) {
+            $this->previousDiscoveryCursors[] = $this->discoveryCursor;
+            $this->discoveryCursor = $this->nextDiscoveryCursor;
+        }
+    }
+
+    public function previousDiscoveryPage(): void
+    {
+        if ($this->previousDiscoveryCursors !== []) {
+            $this->discoveryCursor = array_pop($this->previousDiscoveryCursors);
+        }
+    }
+
+    private function resetDiscovery(): void
+    {
+        $this->discoveryCursor = null;
+        $this->nextDiscoveryCursor = null;
+        $this->previousDiscoveryCursors = [];
     }
 
     private function resetFeedback(): void
@@ -94,9 +134,23 @@ final class MarketplacePage extends Component
                 default => null,
             },
             sort: $sort,
+            cursor: $this->discoveryCursor,
         );
 
-        $offers = $marketplace->discoverOffers($filter);
+        try {
+            $page = $marketplace->discoverOffers($filter);
+        } catch (\InvalidArgumentException $exception) {
+            if ($this->discoveryCursor === null) {
+                throw $exception;
+            }
+
+            $this->resetDiscovery();
+
+            return $this->render();
+        }
+
+        $offers = $page['offers'];
+        $this->nextDiscoveryCursor = $page['nextCursor'];
         $metrics = $marketplace->offerMetrics($offers);
         $promotions = $offers
             ->mapWithKeys(fn ($offer): array => [(string) $offer->getKey() => $marketplace->activePromotion($offer)])

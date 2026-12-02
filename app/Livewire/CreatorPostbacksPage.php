@@ -4,24 +4,27 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use App\Support\ActionFailure;
 use AIArmada\AffiliateNetwork\Data\PostbackEventType;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use App\Services\AffiliateDashboardService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 final class CreatorPostbacksPage extends Component
 {
+    use WithPagination;
+
     /**
      * @var list<string>
      */
     private const URL_MACROS = [
         '{leg_id}',
         '{offer_id}',
+        '{link_code}',
         '{external_reference}',
         '{event_type}',
         '{status}',
@@ -58,7 +61,7 @@ final class CreatorPostbacksPage extends Component
             'endpointOfferId' => ['nullable', 'string', 'max:36'],
             'urlTemplate' => ['required', 'string', 'max:2048', 'regex:/^https?:\/\//i'],
             'httpMethod' => ['required', Rule::in(['GET', 'POST'])],
-            'events' => ['required', 'array', 'min:1'],
+            'events' => ['required', 'array', 'min:1', 'max:'.count(PostbackEventType::cases())],
             'events.*' => [Rule::enum(PostbackEventType::class)],
             'signingSecret' => ['nullable', 'string', 'max:255'],
         ]);
@@ -80,13 +83,14 @@ final class CreatorPostbacksPage extends Component
                 'signing_secret' => $this->signingSecret !== '' ? $this->signingSecret : null,
             ]);
 
+            $this->resetPage();
             $this->urlTemplate = '';
             $this->signingSecret = '';
             $this->endpointOfferId = '';
             $this->events = [];
             $this->message = 'Postback endpoint saved. New conversion events will be delivered to it.';
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -96,11 +100,12 @@ final class CreatorPostbacksPage extends Component
 
         try {
             $dashboard->deletePostbackEndpoint($this->affiliateId(), $endpointId);
+            $this->resetPage();
             $this->message = 'Postback endpoint deleted.';
         } catch (HttpException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -109,23 +114,12 @@ final class CreatorPostbacksPage extends Component
         $dashboard = app(AffiliateDashboardService::class);
         $affiliateId = $this->affiliateId();
 
-        $offers = AffiliateOfferApplication::query()
-            ->withoutOwnerScope()
-            ->where('affiliate_id', $affiliateId)
-            ->where('status', ApplicationStatus::Approved)
-            ->with('offer')
-            ->get()
-            ->pluck('offer')
-            ->filter()
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
-
-        $endpoints = $dashboard->postbackEndpoints($affiliateId);
+        $offers = $dashboard->approvedPostbackOffers($affiliateId);
+        $endpoints = $dashboard->paginatePostbackEndpoints($affiliateId);
 
         return view('livewire.creator-postbacks-page', [
             'endpoints' => $endpoints,
-            'endpointOffers' => $dashboard->postbackEndpointOffers($endpoints),
+            'endpointOffers' => $dashboard->postbackEndpointOffers($affiliateId, $endpoints->getCollection()),
             'deliveries' => $dashboard->postbackDeliveries($affiliateId),
             'offers' => $offers,
             'eventTypes' => PostbackEventType::cases(),

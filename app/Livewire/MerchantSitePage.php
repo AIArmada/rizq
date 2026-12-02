@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantSitePage extends Component
 {
+    use WithPagination;
+
     /**
      * @var list<string>
      */
     private const array VERIFICATION_METHODS = ['dns', 'meta_tag', 'file'];
 
+    #[\Livewire\Attributes\Locked]
     public string $siteId = '';
 
     public string $catalog_url = '';
@@ -88,7 +93,7 @@ final class MerchantSitePage extends Component
             $this->message = "Domain verified via {$this->verificationMethod}. Offers and tracking are now unlocked.";
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -106,7 +111,7 @@ final class MerchantSitePage extends Component
             $this->message = 'Integration settings saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -118,7 +123,7 @@ final class MerchantSitePage extends Component
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->rotatedToken = null;
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -127,6 +132,12 @@ final class MerchantSitePage extends Component
         $this->rotatedToken = null;
 
         try {
+            $this->validate([
+                'settlement_locking_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+                'settlement_spend_cap_minor' => ['nullable', 'integer', 'min:0'],
+                'settlement_budget_currency' => ['nullable', 'string', 'size:3'],
+            ]);
+
             $merchants->updateSettlementSettings(Auth::user(), $this->siteId, [
                 'default_locking_days' => $this->settlement_locking_days !== '' ? (int) $this->settlement_locking_days : 0,
                 'require_settled_for_payout' => $this->settlement_require_settled,
@@ -137,7 +148,7 @@ final class MerchantSitePage extends Component
             $this->message = 'Settlement and budget settings saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -150,6 +161,13 @@ final class MerchantSitePage extends Component
         ]);
 
         try {
+            $this->validate([
+                'offer_rate_base_bp' => ['nullable', 'integer', 'min:0'],
+                'offer_fixed_minor' => ['nullable', 'integer', 'min:0'],
+                'offer_cookie_days' => ['nullable', 'integer', 'min:0'],
+                'offer_locking_days' => ['nullable', 'integer', 'min:0'],
+            ]);
+
             $offer = $merchants->submitOffer(Auth::user(), $this->siteId, [
                 'name' => $this->offer_name,
                 'description' => $this->offer_description !== '' ? $this->offer_description : null,
@@ -163,6 +181,7 @@ final class MerchantSitePage extends Component
                 'requires_approval' => $this->offer_requires_approval,
             ]);
 
+            $this->resetPage('offersPage');
             $this->reset([
                 'offer_name', 'offer_description', 'offer_landing_url', 'offer_rate_base_bp',
                 'offer_fixed_minor', 'offer_cookie_days', 'offer_locking_days',
@@ -171,7 +190,7 @@ final class MerchantSitePage extends Component
             $this->message = "Offer '{$offer->name}' submitted as a draft for network review.";
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -194,7 +213,7 @@ final class MerchantSitePage extends Component
         return view('livewire.merchant-site-page', [
             'site' => $site,
             'integration' => $merchants->integrationFor($site),
-            'offers' => $merchants->offersForSite($user, $site),
+            'offers' => $merchants->paginateOffersForSite($user, $site),
             'verificationInstructions' => $instructions,
             'verificationMethods' => self::VERIFICATION_METHODS,
             'statements' => $merchants->statementsForSite($user, $site),

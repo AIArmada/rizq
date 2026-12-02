@@ -27,6 +27,10 @@ class ExampleTest extends TestCase
             ->assertSee('A fairer, brighter tomorrow')
             ->assertSee('Four simple steps to a more')
             ->assertSee('Homepage Test Offer')
+            ->assertSee('x-data="earningsCalculator"', false)
+            ->assertSee('RM 450')
+            ->assertDontSee('wire:model.live="monthlyReferrals"', false)
+            ->assertDontSee('wire:model.live="averageOrderValue"', false)
             ->assertSee('Create your free account')
             ->assertDontSee('Shopee')
             ->assertDontSee('2,400+');

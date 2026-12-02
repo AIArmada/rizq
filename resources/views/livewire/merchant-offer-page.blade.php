@@ -173,7 +173,7 @@
                         <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $invitationStatus === 'active' ? 'bg-[#e5f5c8] text-[#315f43]' : ($invitationStatus === 'revoked' || $invitationStatus === 'expired' ? 'bg-[#fbe4e4] text-[#8a2a2a]' : 'bg-[#f1f5ed] text-[#5c7a6c]') }}">{{ $invitationStatus }}</span>
                     </div>
                     <div class="mt-4 flex flex-wrap items-center gap-2">
-                        <button type="button" x-data="copyButton(@js(route('invitations.accept', $invitation->token)))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#315f43]"><span x-show="! copied">Copy link</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                        <button type="button" x-data="copyButton" data-copy-value="{{ route('invitations.accept', $invitation->token) }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#315f43]"><span x-show="! copied && ! failed">Copy link</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                         @if($invitationStatus === 'active')
                             <button wire:click="revokeInvitation('{{ $invitation->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#8a2a2a]">Revoke</button>
                         @endif
@@ -182,6 +182,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No invitations yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $invitations->links() }}</div>
         </div>
     </section>
 
@@ -231,6 +232,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No custom deals yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $deals->links() }}</div>
         </div>
     </section>
 
@@ -257,7 +259,7 @@
                                 $affiliate = $affiliates[(string) $coupon->affiliate_id] ?? null;
                             @endphp
                             <p class="mt-1 text-xs text-[#5c7a6c]">{{ $affiliate?->name ?? 'Affiliate' }} · {{ $affiliate?->email }}</p>
-                            @if($coupon->ends_at !== null)<p class="mt-1 text-[11px] text-[#668575]">Ends {{ $coupon->ends_at->format('j M Y') }}</p>@endif
+                            @if($coupon->ends_at !== null)<p class="mt-1 text-[11px] text-[#668575]">Ends {{ $coupon->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
                         </div>
                         <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $coupon->is_active ? 'bg-[#e5f5c8] text-[#315f43]' : 'bg-[#f1f5ed] text-[#5c7a6c]' }}">{{ $coupon->is_active ? 'active' : 'revoked' }}</span>
                     </div>
@@ -268,6 +270,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No promo coupons yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $coupons->links() }}</div>
         </div>
     </section>
 
@@ -293,6 +296,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No pending applications.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $applications->links() }}</div>
         </div>
     </section>
 </div>
