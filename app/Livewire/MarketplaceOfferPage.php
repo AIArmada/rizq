@@ -103,7 +103,8 @@ final class MarketplaceOfferPage extends Component
     {
         $marketplace = app(AffiliateMarketplaceService::class);
         $affiliateId = $this->affiliateId();
-        $offer = $marketplace->accessibleOffer($this->offerId, $affiliateId, $this->invitationToken());
+        $offer = $marketplace->accessibleOffer($this->offerId, $affiliateId, $this->invitationToken())
+            ->load(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->with('media')]);
 
         return view('livewire.marketplace-offer-page', [
             'offer' => $offer,

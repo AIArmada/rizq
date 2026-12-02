@@ -2,6 +2,7 @@
 
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Events\ApplicationApproved;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
@@ -114,4 +115,31 @@ test('marketplace cards copy the default link instead of minting', function (): 
         ->assertSee('Copy link')
         ->assertSee($url, false)
         ->assertDontSee('Get link');
+});
+
+test('default links exclude disabled and expired tracked links', function (): void {
+    $creator = User::factory()->create();
+    $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
+    $marketplace = app(AffiliateMarketplaceService::class);
+    $affiliateId = (string) $creator->getKey();
+    $offerId = (string) $offer->getKey();
+    $marketplace->applyToOffer($affiliateId, $offerId);
+    $first = $marketplace->ensureDefaultLink($affiliateId, $offerId);
+    $first->update(['is_active' => false]);
+
+    $expired = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
+    $expired->link->update(['expires_at' => now()->subDay()]);
+    $disabled = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
+    $disabled->link->update(['deactivated_at' => now()]);
+    $exhausted = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
+    $exhausted->link->update(['max_clicks' => 1, 'human_clicks' => 1]);
+
+    expect($marketplace->defaultLinkUrls($affiliateId, [$offerId]))->toBe([]);
+
+    $replacement = $marketplace->ensureDefaultLink($affiliateId, $offerId);
+
+    expect($replacement->getKey())->not->toBe($first->getKey())
+        ->and($marketplace->defaultLinkUrls($affiliateId, [$offerId]))
+        ->toBe([$offerId => $marketplace->offerTrackingUrl($replacement)])
+        ->and($marketplace->ensureDefaultLink($affiliateId, $offerId)->getKey())->toBe($replacement->getKey());
 });

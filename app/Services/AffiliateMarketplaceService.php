@@ -262,7 +262,6 @@ final class AffiliateMarketplaceService
             ->whereKey($offerId)
             ->where('status', OfferStatus::Published)
             ->whereSiteVerified()
-            ->with(['site', 'category', 'creatives.media'])
             ->first();
 
         abort_unless($offer instanceof AffiliateOffer, 404);
@@ -354,10 +353,8 @@ final class AffiliateMarketplaceService
         return (new User)->getConnection()->transaction(function () use ($affiliateId, $offer): AffiliateOfferLink {
             User::query()->whereKey($affiliateId)->lockForUpdate()->firstOrFail();
 
-            $existing = AffiliateOfferLink::query()
-                ->where('affiliate_id', $affiliateId)
+            $existing = $this->activeCreatorLinks($affiliateId)
                 ->where('offer_id', $offer->getKey())
-                ->whereNotNull('link_id')
                 ->orderBy('created_at')
                 ->orderBy('id')
                 ->first();
@@ -383,10 +380,8 @@ final class AffiliateMarketplaceService
 
         $urls = [];
 
-        $ranked = AffiliateOfferLink::query()
-            ->where('affiliate_id', $affiliateId)
+        $ranked = $this->activeCreatorLinks($affiliateId)
             ->whereIn('offer_id', $ids)
-            ->whereNotNull('link_id')
             ->select('id')
             ->selectRaw('row_number() over (partition by offer_id order by created_at, id) as link_rank')
             ->toBase();
@@ -396,11 +391,23 @@ final class AffiliateMarketplaceService
             ->where('link_rank', 1)
             ->select('id');
 
-        foreach (AffiliateOfferLink::query()->whereIn('id', $firstIds)->with(['link' => fn ($query) => $query->withoutOwnerScope()])->get() as $link) {
+        foreach (AffiliateOfferLink::query()->withoutOwnerScope()->whereIn('id', $firstIds)->with(['link' => fn ($query) => $query->withoutOwnerScope()])->get() as $link) {
             $urls[(string) $link->offer_id] = $this->offerTrackingUrl($link);
         }
 
         return $urls;
+    }
+
+    private function activeCreatorLinks(string $affiliateId): Builder
+    {
+        return AffiliateOfferLink::query()
+            ->withoutOwnerScope()
+            ->where('affiliate_id', $affiliateId)
+            ->where('is_active', true)
+            ->whereHas('link', fn ($query) => $query->withoutOwnerScope()
+                ->whereNull('deactivated_at')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
+                ->where(fn ($query) => $query->whereNull('max_clicks')->orWhereColumn('human_clicks', '<', 'max_clicks')));
     }
 
     public function generateUniqueHandle(string $name): string
