@@ -6,7 +6,6 @@ namespace App\Livewire;
 
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
-use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -14,7 +13,7 @@ final class MerchantProfilePage extends Component
 {
     use WithPagination;
 
-    #[Locked]
+    #[\Livewire\Attributes\Locked]
     public string $siteId = '';
 
     public ?string $message = null;
@@ -71,8 +70,6 @@ final class MerchantProfilePage extends Component
 
         return view('livewire.merchant-profile-page', [
             'site' => $site,
-            'publicContactMethods' => $marketplace->publicContactMethods($site),
-            'publicSocialProfiles' => $marketplace->publicSocialProfiles($site),
             'affiliateId' => $affiliateId,
             'offers' => $offers,
             'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->getCollection()->modelKeys()),

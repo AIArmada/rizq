@@ -1550,11 +1550,11 @@
     .homepage .home-value-input { margin-top: .75rem; }
     .homepage .home-value-input input { height: 2.75rem; padding-inline: .875rem 3.5rem; font-size: 1rem; }
     .homepage .home-value-input small { top: .75rem; font-size: .8125rem; }
-    .homepage .home-calculator__result { align-items: flex-start; margin-top: 1.5rem; padding-top: 1.25rem; }
+    .homepage .home-calculator__result { align-items: flex-start; flex-wrap: wrap; margin-top: 1.5rem; padding-top: 1.25rem; }
     .homepage .home-calculator__result > div { position: static; }
     .homepage .home-calculator__result > div > span { font-size: .75rem; line-height: 1.4; }
     .homepage .home-calculator__result strong { margin-top: .5rem; font-size: clamp(2.5rem, 6vw, 3.5rem); line-height: 1.1; }
-    .homepage .home-calculator__result > small { position: static; margin: .25rem 0 0; padding: .4rem .75rem; font-size: .8125rem; }
+    .homepage .home-calculator__result > small { position: static; max-width: 100%; margin: .25rem 0 0; padding: .4rem .75rem; font-size: .8125rem; white-space: normal; }
     .homepage .home-calculator__note { right: 1.5rem; bottom: 1.25rem; font-size: .875rem; }
 
     .homepage .home-programs__heading { flex-direction: column; align-items: flex-start; gap: 1rem; }
@@ -1676,6 +1676,7 @@
         .homepage .home-program-card__photo { aspect-ratio: 4 / 3; }
         .homepage .home-calculator { grid-template-columns: minmax(0, 1fr); }
         .homepage .home-calculator__inputs { grid-template-columns: minmax(0, 1fr); }
+        .homepage .home-calculator__result { flex-direction: column; align-items: flex-start; gap: .75rem; }
         .homepage .home-calculator__note { display: none; }
         .homepage .home-testimonial { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); min-height: 18rem; }
         .homepage .home-testimonial__photo span { top: 1rem; left: .75rem; font-size: 1rem; }

@@ -3,9 +3,9 @@
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\SiteStatus;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
 use App\Livewire\MerchantDashboardPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;

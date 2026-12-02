@@ -1,13 +1,13 @@
 <?php
 
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
-use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
-use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Features\Ledger\Actions\RecordNetworkConversion;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\MarketplaceOfferPage;
 use App\Livewire\MarketplacePage;
@@ -114,7 +114,7 @@ test('gallery renders mirrored and new creative types with embed codes', functio
 
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false]);
-    $mirrored = AffiliateOfferCreative::factory()->forOffer($offer)->create([
+    AffiliateOfferCreative::factory()->forOffer($offer)->create([
         'type' => 'banner', 'name' => 'Mirrored banner', 'external_creative_id' => 'm-1',
         'source_asset_url' => 'https://cdn.example.com/m.png', 'is_active' => true,
     ]);
@@ -137,8 +137,6 @@ test('gallery renders mirrored and new creative types with embed codes', functio
         ->assertSee('Spec sheet')
         ->assertSee('Open document')
         ->call('applyToOffer', (string) $offer->getKey())
-        ->assertSee('Generate creative embed')
-        ->call('createCreativeLink', (string) $mirrored->getKey())
         ->assertSee('Copy embed code');
 });
 
@@ -196,7 +194,15 @@ test('conversion receipts link to live offers', function (): void {
     $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false]);
     $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
 
-    app(RecordNetworkConversion::class)->execute((string) $link->offer_id, (string) $link->affiliate_id, 10000, 'MYR', 'RIZQ-LINK-1', linkId: (string) $link->getKey());
+    app(PostConversionLeg::class)->execute(
+        offerId: (string) $offer->getKey(),
+        affiliateId: (string) $user->getKey(),
+        revenueMinor: 10000,
+        currency: 'MYR',
+        externalReference: 'RIZQ-LINK-1',
+        linkId: (string) $link->getKey(),
+        siteId: (string) $offer->site_id,
+    );
 
     $this->actingAs($user)->get(route('affiliate.dashboard'))
         ->assertOk()

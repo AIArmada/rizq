@@ -7,19 +7,16 @@
     "license": "MIT",
     "repositories": [
         {"type": "path", "url": "../commerce/packages/commerce-support", "options": {"symlink": true, "versions": {"aiarmada/commerce-support": "dev-main"}}},
-        {"type": "path", "url": "../commerce/packages/contacting", "options": {"symlink": true, "versions": {"aiarmada/contacting": "dev-main"}}},
-        {"type": "path", "url": "../commerce/packages/authz", "options": {"symlink": true, "versions": {"aiarmada/authz": "dev-main"}}},
         {"type": "path", "url": "../commerce/packages/affiliate-network", "options": {"symlink": true, "versions": {"aiarmada/affiliate-network": "dev-main"}}},
         {"type": "path", "url": "../commerce/packages/filament-affiliate-network", "options": {"symlink": true, "versions": {"aiarmada/filament-affiliate-network": "dev-main"}}},
         {"type": "path", "url": "../commerce/packages/links", "options": {"symlink": true, "versions": {"aiarmada/links": "dev-main"}}}
     ],
     "require": {
-        "php": "^8.5",
+        "php": "^8.4",
         "aiarmada/affiliate-network": "dev-main",
-        "aiarmada/contacting": "dev-main",
         "aiarmada/filament-affiliate-network": "dev-main",
-        "filament/filament": "^5.11.1",
-        "laravel/framework": "^13.40",
+        "filament/filament": "^5.7",
+        "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^4.4"
     },

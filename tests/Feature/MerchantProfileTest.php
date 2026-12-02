@@ -4,9 +4,6 @@ use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
-use AIArmada\CommerceSupport\Support\OwnerContext;
-use AIArmada\Contacting\Features\ContactMethods\Actions\CreateContactMethodAction;
-use AIArmada\Contacting\Features\SocialProfiles\Actions\CreateSocialProfileAction;
 use App\Livewire\MarketplacePage;
 use App\Livewire\MerchantProfilePage;
 use App\Models\User;
@@ -68,24 +65,15 @@ test('pending and suspended sites return 404', function (): void {
     $this->actingAs($user)->get(route('merchants.show', $suspended))->assertNotFound();
 });
 
-test('profile shows public contact methods and social profiles only', function (): void {
+test('profile shows only its own offers and verified merchant chrome', function (): void {
     $user = User::factory()->create();
-    $merchant = User::factory()->create();
-    $site = profileSite(['owner_type' => $merchant->getMorphClass(), 'owner_id' => $merchant->getKey()]);
-
-    OwnerContext::withOwner($merchant, function () use ($site): void {
-        app(CreateContactMethodAction::class)->execute($site, ['type' => 'email', 'purpose' => 'support', 'value' => 'support@example.com', 'is_public' => true]);
-        app(CreateContactMethodAction::class)->execute($site, ['type' => 'phone', 'purpose' => 'admin', 'value' => '+60123456789', 'is_public' => false]);
-        app(CreateSocialProfileAction::class)->execute($site, ['platform' => 'instagram', 'handle' => 'cellmaxx', 'url' => 'https://instagram.com/cellmaxx', 'is_public' => true]);
-    });
+    $site = profileSite(['name' => 'CellMaxx Store']);
+    profileOffer($site);
 
     $this->actingAs($user)->get(route('merchants.show', $site))
         ->assertOk()
-        ->assertSee('support@example.com')
-        ->assertSee('mailto:support@example.com', false)
-        ->assertDontSee('+60123456789')
-        ->assertSee('Instagram')
-        ->assertSee('cellmaxx');
+        ->assertSee('CellMaxx Store')
+        ->assertSee('Verified by Rizq');
 });
 
 test('offer card on profile swaps apply for pending review after applying', function (): void {

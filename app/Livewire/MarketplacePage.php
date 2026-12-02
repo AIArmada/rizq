@@ -4,18 +4,31 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use AIArmada\AffiliateNetwork\Data\OfferDiscoveryFilter;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\WithPagination;
 
 final class MarketplacePage extends Component
 {
-    use WithPagination;
-
     #[Url(as: 'search', except: '')]
     public string $search = '';
+
+    #[Url(as: 'category', except: '')]
+    public string $categoryId = '';
+
+    #[Url(as: 'currency', except: '')]
+    public string $currency = '';
+
+    #[Url(as: 'approval', except: '')]
+    public string $approval = '';
+
+    #[Url(as: 'min_rate', except: '')]
+    public string $minRatePercent = '';
+
+    #[Url(as: 'sort', except: 'featured')]
+    public string $sort = 'featured';
 
     public ?string $message = null;
 
@@ -57,23 +70,47 @@ final class MarketplacePage extends Component
         $this->createdLink = null;
     }
 
-    public function updatedSearch(): void
-    {
-        $this->resetPage();
-    }
-
     public function render(): mixed
     {
         $marketplace = app(AffiliateMarketplaceService::class);
         $affiliateId = $this->affiliateId();
 
-        $offers = $marketplace->paginatePublicOffers($this->search);
+        $sort = in_array($this->sort, ['featured', 'highest_rate', 'newest', 'epc', 'conversion_rate'], true)
+            ? $this->sort
+            : 'featured';
+
+        $minRateBp = $this->minRatePercent !== '' && is_numeric($this->minRatePercent)
+            ? (int) round(((float) $this->minRatePercent) * 100)
+            : null;
+
+        $filter = new OfferDiscoveryFilter(
+            categoryId: $this->categoryId !== '' ? $this->categoryId : null,
+            search: $this->search !== '' ? $this->search : null,
+            currency: $this->currency !== '' ? $this->currency : null,
+            minRateBp: $minRateBp,
+            requiresApproval: match ($this->approval) {
+                'instant' => false,
+                'manual' => true,
+                default => null,
+            },
+            sort: $sort,
+        );
+
+        $offers = $marketplace->discoverOffers($filter);
+        $metrics = $marketplace->offerMetrics($offers);
+        $promotions = $offers
+            ->mapWithKeys(fn ($offer): array => [(string) $offer->getKey() => $marketplace->activePromotion($offer)])
+            ->all();
 
         return view('livewire.marketplace-page', [
             'affiliateId' => $affiliateId,
             'offers' => $offers,
-            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->getCollection()->modelKeys()),
-            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->getCollection()->modelKeys()),
+            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
+            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
+            'metrics' => $metrics,
+            'promotions' => $promotions,
+            'categories' => $marketplace->categories(),
+            'currencies' => $marketplace->currencies(),
         ])->layout('layouts.app');
     }
 

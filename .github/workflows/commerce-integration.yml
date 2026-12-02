@@ -2,9 +2,6 @@ name: Commerce integration
 
 on:
   pull_request:
-  push:
-    branches:
-      - refactor/commerce-alignment-performance
   workflow_dispatch:
 
 permissions:
@@ -39,16 +36,12 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: rizq/package-lock.json
-      - name: Resolve current Commerce dependencies
+      - name: Install locked dependencies
         working-directory: rizq
         run: |
           cp .env.example .env
-          composer update --with-all-dependencies --no-interaction --prefer-dist --no-scripts
-      - uses: actions/upload-artifact@v6
-        with:
-          name: resolved-composer-lock
-          path: rizq/composer.lock
-          if-no-files-found: error
+          composer validate --no-check-publish
+          composer install --no-interaction --prefer-dist --no-scripts
       - name: Initialize application
         working-directory: rizq
         run: |
@@ -64,29 +57,3 @@ jobs:
       - name: Run test suite
         working-directory: rizq
         run: php artisan test
-
-  publish-lock:
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/refactor/commerce-alignment-performance' }}
-    needs: integration
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: resolved-composer-lock
-          path: resolved-lock
-      - name: Commit resolved lockfile to the PR branch
-        run: |
-          cp resolved-lock/composer.lock composer.lock
-          if git diff --quiet -- composer.lock; then
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add composer.lock
-          git commit -m 'Lock resolved Commerce dependencies'
-          git push origin HEAD:refs/heads/refactor/commerce-alignment-performance

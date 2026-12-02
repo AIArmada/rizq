@@ -18,7 +18,7 @@ final class MintDefaultOfferLink
 
         app(AffiliateMarketplaceService::class)->ensureDefaultLink(
             $event->affiliateId,
-            $event->offerId
+            $event->offerId,
         );
     }
 }

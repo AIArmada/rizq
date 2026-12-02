@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\Auth\LoginPage;
 use App\Livewire\Auth\RegisterPage;
+use App\Livewire\CreatorPostbacksPage;
 use App\Livewire\LandingPage;
 use App\Livewire\MarketplaceOfferPage;
 use App\Livewire\MarketplacePage;
@@ -13,6 +14,7 @@ use App\Livewire\MerchantIndexPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantProfilePage;
 use App\Livewire\MerchantSitePage;
+use App\Livewire\OfferInvitationPage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -36,8 +38,10 @@ Route::middleware('auth')->group(function (): void {
     })->name('logout');
     Route::get('/dashboard', fn () => redirect()->route('affiliate.dashboard'))->name('dashboard');
     Route::get('/affiliate', AffiliateDashboardPage::class)->name('affiliate.dashboard');
+    Route::get('/affiliate/postbacks', CreatorPostbacksPage::class)->name('affiliate.postbacks');
     Route::get('/marketplace', MarketplacePage::class)->name('marketplace');
     Route::get('/marketplace/offers/{offer}', MarketplaceOfferPage::class)->name('marketplace.offers.show');
+    Route::get('/invitations/{token}', OfferInvitationPage::class)->name('invitations.accept');
     Route::get('/merchants', MerchantIndexPage::class)->name('merchants.index');
     Route::get('/merchants/{site}', MerchantProfilePage::class)->name('merchants.show');
     Route::get('/merchant', MerchantDashboardPage::class)->name('merchant.dashboard');

@@ -1,10 +1,10 @@
 <?php
 
+use AIArmada\AffiliateNetwork\Data\OfferSource;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorBalancesQuery;
-use AIArmada\AffiliateNetwork\Data\OfferSource;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\CommerceSupport\Support\PublicHttpUrlGuard;
 use App\Models\User;
 use App\Services\AffiliateMarketplaceService;
@@ -76,30 +76,22 @@ test('a CellMaxx order credits the creator once and remains reconciled after dup
     $marketplace = app(AffiliateMarketplaceService::class);
     $marketplace->applyToOffer((string) $creator->id, (string) $offer->id);
     $link = $marketplace->createOfferLink((string) $creator->id, (string) $offer->id);
-    $payload = ['site' => 'cellmaxx.test', 'link_code' => $link->trackedSlug(), 'external_reference' => 'CMX-REFERENCE-1', 'revenue_minor' => 89900, 'currency' => 'MYR', 'engine_touch_at' => null, 'network_clicked_at' => now()->toIso8601String()];
+    $payload = [
+        'site' => 'cellmaxx.test', 'link_code' => $link->trackedSlug(), 'external_reference' => 'CMX-REFERENCE-1',
+        'revenue_minor' => 89900, 'currency' => 'MYR', 'engine_touch_at' => null,
+        'network_clicked_at' => now()->toIso8601String(),
+    ];
 
     $this->postJson('/api/affiliate-network/conversions', $payload, ['Authorization' => 'Bearer test-merchant-token'])
-        ->assertOk()->assertJsonPath('duplicate', false)->assertJsonPath('decision.attribution_winner', 'network')->assertJsonPath('conversion.commissionMinor', 13485)
+        ->assertOk()->assertJsonPath('duplicate', false)->assertJsonPath('conversion.commissionMinor', 13485)
         ->assertJsonPath('conversion.feeMinor', 270)->assertJsonPath('conversion.payoutMinor', 13215);
     $this->postJson('/api/affiliate-network/conversions', $payload, ['Authorization' => 'Bearer test-merchant-token'])
         ->assertOk()->assertJsonPath('duplicate', true);
+
+    $balances = app(CreatorBalancesQuery::class)->for((string) $creator->id);
+    expect($balances['MYR']->payableMinor)->toBe(13215)
+        ->and($balances['MYR']->netPayableMinor)->toBe(13215);
     expect($link->refresh()->conversions)->toBe(1);
-
-    expect(app(CreatorBalancesQuery::class)->for((string) $creator->id)['MYR']->payableMinor)->toBe(13215);
-
-    $engineWins = array_replace($payload, [
-        'external_reference' => 'CMX-ENGINE-WINS',
-        'engine_touch_at' => now()->toIso8601String(),
-        'network_clicked_at' => now()->subMinute()->toIso8601String(),
-    ]);
-    $this->postJson('/api/affiliate-network/conversions', $engineWins, ['Authorization' => 'Bearer test-merchant-token'])
-        ->assertOk()->assertJsonPath('decision.attribution_winner', 'engine')->assertJsonPath('conversion.status', 'superseded');
-    expect(app(CreatorBalancesQuery::class)->for((string) $creator->id)['MYR']->payableMinor)->toBe(13215);
-
-    $missingTouch = $payload;
-    unset($missingTouch['network_clicked_at'], $missingTouch['engine_touch_at']);
-    $this->postJson('/api/affiliate-network/conversions', $missingTouch, ['Authorization' => 'Bearer test-merchant-token'])
-        ->assertUnprocessable()->assertJsonValidationErrors(['network_clicked_at', 'engine_touch_at']);
-    expect((string) $link->affiliate_id)->toBe((string) $creator->getKey());
+    expect($link->affiliate_id)->toBe((string) $creator->id);
     $this->actingAs($creator)->get('/affiliate')->assertSee('RM 132.15');
 });

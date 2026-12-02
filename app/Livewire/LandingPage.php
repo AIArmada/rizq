@@ -23,7 +23,7 @@ final class LandingPage extends Component
 
         return view('livewire.landing-page', [
             'estimatedEarnings' => $this->estimatedEarnings(),
-            'featuredOffers' => (clone $offers)->with('site')->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->limit(4)->get(),
+            'featuredOffers' => (clone $offers)->with('site')->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->orderBy('id')->limit(4)->get(),
             'earnerCount' => AffiliateOfferLink::query()->whereIn('offer_id', $offerIds)->distinct()->count('affiliate_id'),
             'earningsMinor' => (int) NetworkConversionLeg::query()->whereIn('offer_id', $offerIds)
                 ->where('status', LegStatus::Posted)->where('commission_currency', 'MYR')->sum('payout_minor'),

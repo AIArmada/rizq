@@ -11,31 +11,6 @@
                 <a href="https://{{ $site->domain }}" target="_blank" rel="noreferrer" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-[#315f43]">Visit {{ $site->domain }} ↗</a>
                 <a href="#offers" class="lime-button">View offers <span>→</span></a>
             </div>
-            @if($publicContactMethods->isNotEmpty())
-                <div class="mt-6 flex flex-wrap gap-2">
-                    @foreach($publicContactMethods as $contact)
-                        @php($display = $contact->display_value ?: $contact->value)
-                        @if($contact->type === 'email')
-                            <a wire:key="contact-{{ $contact->id }}" href="mailto:{{ $contact->value }}" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: 'Email' }}: {{ $display }}</a>
-                        @elseif($contact->type === 'website')
-                            <a wire:key="contact-{{ $contact->id }}" href="{{ \Illuminate\Support\Str::startsWith($contact->value, ['http://', 'https://']) ? $contact->value : 'https://'.$contact->value }}" target="_blank" rel="noreferrer" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: 'Website' }} ↗</a>
-                        @elseif(in_array($contact->type, ['phone', 'mobile'], true))
-                            <a wire:key="contact-{{ $contact->id }}" href="tel:{{ $contact->value }}" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: ucfirst($contact->type) }}: {{ $display }}</a>
-                        @else
-                            <span wire:key="contact-{{ $contact->id }}" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: ucfirst($contact->type) }}: {{ $display }}</span>
-                        @endif
-                    @endforeach
-                </div>
-            @endif
-            @if($publicSocialProfiles->isNotEmpty())
-                <div class="mt-3 flex flex-wrap gap-2">
-                    @foreach($publicSocialProfiles as $profile)
-                        @if($profile->profileUrl())
-                            <a wire:key="social-{{ $profile->id }}" href="{{ $profile->profileUrl() }}" target="_blank" rel="noreferrer" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ ucfirst($profile->platform) }}{{ $profile->handle ? ' · '.$profile->handle : '' }} ↗</a>
-                        @endif
-                    @endforeach
-                </div>
-            @endif
         </div>
         <span class="hero-script hero-script-marketplace" aria-hidden="true">More<br>opportunity<br>together.</span>
     </section>

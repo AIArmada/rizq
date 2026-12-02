@@ -7,12 +7,9 @@ namespace App\Livewire;
 use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
-use Livewire\WithPagination;
 
 final class MerchantDashboardPage extends Component
 {
-    use WithPagination;
-
     public string $name = '';
 
     public string $domain = '';
@@ -35,7 +32,6 @@ final class MerchantDashboardPage extends Component
                 'catalog_url' => $this->catalog_url !== '' ? $this->catalog_url : null,
             ]);
 
-            $this->resetPage();
             $this->reset(['name', 'domain', 'description', 'catalog_url']);
             $this->message = "Site '{$site->domain}' registered. It stays invisible until the network team approves it.";
             $this->error = null;
@@ -49,7 +45,7 @@ final class MerchantDashboardPage extends Component
         $merchants = app(AffiliateMerchantService::class);
 
         return view('livewire.merchant-dashboard-page', [
-            'sites' => $merchants->paginateSitesFor(Auth::user()),
+            'sites' => $merchants->sitesFor(Auth::user()),
         ])->layout('layouts.app');
     }
 }

@@ -2,8 +2,9 @@
 
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Events\ApplicationApproved;
-use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Listeners\MintDefaultOfferLink;
 use App\Livewire\MarketplacePage;
@@ -33,12 +34,24 @@ function defaultLinkOffer(AffiliateSite $site, array $attributes = []): Affiliat
     ]);
 }
 
+function approvedEventFor(AffiliateOfferApplication $application, AffiliateOffer $offer): ApplicationApproved
+{
+    return new ApplicationApproved(
+        applicationId: (string) $application->getKey(),
+        offerId: (string) $offer->getKey(),
+        offerName: (string) $offer->name,
+        siteId: (string) $offer->site_id,
+        affiliateId: (string) $application->affiliate_id,
+        status: $application->status->value,
+    );
+}
+
 test('approval mints a default short link', function (): void {
     $user = User::factory()->create();
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
     $application = app(AffiliateMarketplaceService::class)->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
 
-    (new MintDefaultOfferLink)->handle(new ApplicationApproved((string) $application->getKey(), (string) $offer->getKey(), $offer->name, (string) $offer->site_id, (string) $application->affiliate_id, $application->refresh()->status->value));
+    (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
 
     $link = AffiliateOfferLink::query()->where('affiliate_id', $user->getKey())->where('offer_id', $offer->getKey())->firstOrFail();
 
@@ -50,10 +63,11 @@ test('default link minting is idempotent', function (): void {
     $user = User::factory()->create();
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
     $application = app(AffiliateMarketplaceService::class)->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
+    $event = approvedEventFor($application->refresh(), $offer);
 
     $listener = new MintDefaultOfferLink;
-    $listener->handle(new ApplicationApproved((string) $application->getKey(), (string) $offer->getKey(), $offer->name, (string) $offer->site_id, (string) $application->affiliate_id, $application->refresh()->status->value));
-    $listener->handle(new ApplicationApproved((string) $application->getKey(), (string) $offer->getKey(), $offer->name, (string) $offer->site_id, (string) $application->affiliate_id, $application->refresh()->status->value));
+    $listener->handle($event);
+    $listener->handle($event);
 
     expect(AffiliateOfferLink::query()->where('affiliate_id', $user->getKey())->where('offer_id', $offer->getKey())->count())->toBe(1);
 });
@@ -67,7 +81,7 @@ test('default links are not minted for pending applications', function (): void 
 
     expect($application->status)->toBe(ApplicationStatus::Pending);
 
-    (new MintDefaultOfferLink)->handle(new ApplicationApproved((string) $application->getKey(), (string) $offer->getKey(), $offer->name, (string) $offer->site_id, (string) $application->affiliate_id, $application->refresh()->status->value));
+    (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
 
     expect(AffiliateOfferLink::query()->where('affiliate_id', $user->getKey())->count())->toBe(0);
 });
@@ -92,7 +106,7 @@ test('marketplace cards copy the default link instead of minting', function (): 
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
     $marketplace = app(AffiliateMarketplaceService::class);
     $application = $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
-    (new MintDefaultOfferLink)->handle(new ApplicationApproved((string) $application->getKey(), (string) $offer->getKey(), $offer->name, (string) $offer->site_id, (string) $application->affiliate_id, $application->refresh()->status->value));
+    (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
     $url = $marketplace->offerTrackingUrl(AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->firstOrFail());
 
     Livewire::actingAs($user)

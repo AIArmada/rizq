@@ -1,9 +1,9 @@
 <?php
 
-use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Features\Ledger\Actions\RecordNetworkConversion;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
 use App\Services\AffiliateDashboardService;
@@ -24,12 +24,14 @@ test('admins can open the network console pages', function (): void {
     $this->actingAs($admin)->get('/admin/affiliate-offers')->assertOk();
     $this->actingAs($admin)->get('/admin/affiliate-offer-applications')->assertOk();
     $this->actingAs($admin)->get('/admin/affiliate-network/merchant-dashboard')->assertOk();
+    $this->actingAs($admin)->get('/admin/merchant-statements')->assertOk();
 });
 
 test('non-admins cannot open console pages', function (): void {
     $user = User::factory()->create(['is_admin' => false]);
 
     $this->actingAs($user)->get('/admin/affiliate-sites')->assertForbidden();
+    $this->actingAs($user)->get('/admin/merchant-statements')->assertForbidden();
 });
 
 test('sign out works from the workspace shell', function (): void {
@@ -57,7 +59,7 @@ test('dashboard offer links are clean and redirect', function (): void {
 
     $displayUrl = app(AffiliateDashboardService::class)
         ->links((string) $user->getKey())
-        ->firstWhere('link_kind', 'offer')
+        ->first()
         ?->display_url;
 
     expect($displayUrl)->toBeString()->and($displayUrl)->toContain('/go/')
@@ -99,7 +101,15 @@ test('dashboard summary derives earnings from posted legs', function (): void {
     ]);
     $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
 
-    app(RecordNetworkConversion::class)->execute((string) $link->offer_id, (string) $link->affiliate_id, 10000, 'MYR', 'RIZQ-EARN-1', linkId: (string) $link->getKey());
+    app(PostConversionLeg::class)->execute(
+        offerId: (string) $offer->getKey(),
+        affiliateId: (string) $user->getKey(),
+        revenueMinor: 10000,
+        currency: 'MYR',
+        externalReference: 'RIZQ-EARN-1',
+        linkId: (string) $link->getKey(),
+        siteId: (string) $site->getKey(),
+    );
 
     $summary = app(AffiliateDashboardService::class)->summary((string) $user->getKey());
 

@@ -13,7 +13,7 @@
             <article wire:key="merchant-site-{{ $site->id }}" class="program-card flex flex-col">
                 <div class="flex items-start justify-between">
                     <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e5f5c8] text-lg font-black text-[#315f43]">{{ mb_strtoupper(mb_substr($site->name, 0, 1)) }}</span>
-                    <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $site->isVerified() ? 'bg-[#e5f5c8] text-[#315f43]' : ($site->isPending() ? 'bg-[#fdf3d7] text-[#8a6d1a]' : 'bg-[#fbe4e4] text-[#8a2a2a]') }}">{{ $site->status->label() }}</span>
+                    <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $site->isVerified() ? 'bg-[#e5f5c8] text-[#315f43]' : ($site->isPending() ? 'bg-[#fdf3d7] text-[#8a6d1a]' : 'bg-[#fbe4e4] text-[#8a2a2a]') }}">{{ $site->status->value }}</span>
                 </div>
                 <h3 class="mt-6 text-lg font-bold">{{ $site->name }}</h3>
                 <p class="mt-1 text-sm text-[#5c7a6c]">{{ $site->domain }}</p>
@@ -27,7 +27,6 @@
         @empty
             <div class="panel-card text-sm text-[#5c7a6c]">No sites yet. Register your first store below.</div>
         @endforelse
-        <div class="col-span-full mt-4">{{ $sites->links() }}</div>
     </section>
 
     <section class="panel-card mt-8 max-w-2xl">
