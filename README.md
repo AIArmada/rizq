@@ -16,8 +16,10 @@ Rizq is a creator-first affiliate network for turning trusted recommendations in
 The project is intended to run through Laravel Herd at:
 
 ```text
-http://rizq.test
+https://rizq.test
 ```
+
+Use `herd secure rizq` to enable local HTTPS. A secure browser context is required for the native Clipboard API copy buttons.
 
 Clone Rizq alongside Commerce (`../commerce`) and check out the Commerce commit pinned by `.github/workflows/commerce-integration.yml`. Install the committed dependency lockfile:
 
@@ -58,8 +60,10 @@ Set `RIZQ_DEMO_PASSWORD` before seeding to change the demo passwords.
 ## Verification
 
 ```bash
+composer validate --no-check-publish
 php artisan test
 vendor/bin/pint --test
+npm test
 npm run build
 ```
 

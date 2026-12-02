@@ -36,7 +36,7 @@ final class AffiliateDashboardService
      */
     public function summary(string $affiliateId): array
     {
-        $totals = AffiliateOfferLink::query()
+        $totals = AffiliateOfferLink::query()->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->selectRaw('coalesce(sum(clicks), 0) as clicks, coalesce(sum(conversions), 0) as conversions, count(*) as links')
             ->first();
@@ -75,7 +75,7 @@ final class AffiliateDashboardService
             }
         }
 
-        $revenue = NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)->where('status', LegStatus::Posted)
+        $revenue = NetworkConversionLeg::query()->withoutOwnerScope()->where('affiliate_id', $affiliateId)->where('status', LegStatus::Posted)
             ->selectRaw('revenue_currency, coalesce(sum(revenue_minor), 0) as total')->groupBy('revenue_currency')
             ->pluck('total', 'revenue_currency')->map(fn ($minor): int => (int) $minor)->all();
 
@@ -98,8 +98,8 @@ final class AffiliateDashboardService
     /** @return Collection<int, NetworkConversionLeg> */
     public function conversions(string $affiliateId): Collection
     {
-        return NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)
-            ->with('offer')->latest()->limit(20)->get();
+        return NetworkConversionLeg::query()->withoutOwnerScope()->where('affiliate_id', $affiliateId)
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()])->latest()->orderBy('id')->limit(20)->get();
     }
 
     public function paginateCoupons(string $affiliateId): LengthAwarePaginator
@@ -116,7 +116,7 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer:id,name')
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select('id', 'name')])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'couponsPage');
     }
@@ -135,7 +135,7 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer:id,name')
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select('id', 'name')])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'dealsPage');
     }
@@ -243,10 +243,10 @@ final class AffiliateDashboardService
      */
     public function links(string $affiliateId, int $limit = 8): Collection
     {
-        return AffiliateOfferLink::query()
+        return AffiliateOfferLink::query()->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->whereNotNull('link_id')
-            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope(), 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
             ->orderBy('id')
             ->limit($limit)
@@ -260,11 +260,11 @@ final class AffiliateDashboardService
      */
     public function linksForOffer(string $affiliateId, string $offerId, int $limit = 8): Collection
     {
-        return AffiliateOfferLink::query()
+        return AffiliateOfferLink::query()->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->where('offer_id', $offerId)
             ->whereNotNull('link_id')
-            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope(), 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
             ->orderBy('id')
             ->limit($limit)
@@ -280,9 +280,9 @@ final class AffiliateDashboardService
     {
         $days = max(1, min(30, $days));
         $start = CarbonImmutable::now(config('app.display_timezone'))->subDays($days - 1)->startOfDay();
-        $linkIds = AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)
+        $linkIds = AffiliateOfferLink::query()->withoutOwnerScope()->where('affiliate_id', $affiliateId)
             ->whereNotNull('link_id')->select('link_id');
-        $query = LinkClick::query()->whereIn('link_id', $linkIds)
+        $query = LinkClick::query()->withoutOwnerScope()->whereIn('link_id', $linkIds)
             ->where('is_bot', false)
             ->where('occurred_at', '>=', $start->utc())
             ->where('occurred_at', '<', $start->addDays($days)->utc())
