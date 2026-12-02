@@ -132,6 +132,12 @@ final class MerchantSitePage extends Component
         $this->rotatedToken = null;
 
         try {
+            $this->validate([
+                'settlement_locking_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+                'settlement_spend_cap_minor' => ['nullable', 'integer', 'min:0'],
+                'settlement_budget_currency' => ['nullable', 'string', 'size:3'],
+            ]);
+
             $merchants->updateSettlementSettings(Auth::user(), $this->siteId, [
                 'default_locking_days' => $this->settlement_locking_days !== '' ? (int) $this->settlement_locking_days : 0,
                 'require_settled_for_payout' => $this->settlement_require_settled,
@@ -155,6 +161,13 @@ final class MerchantSitePage extends Component
         ]);
 
         try {
+            $this->validate([
+                'offer_rate_base_bp' => ['nullable', 'integer', 'min:0'],
+                'offer_fixed_minor' => ['nullable', 'integer', 'min:0'],
+                'offer_cookie_days' => ['nullable', 'integer', 'min:0'],
+                'offer_locking_days' => ['nullable', 'integer', 'min:0'],
+            ]);
+
             $offer = $merchants->submitOffer(Auth::user(), $this->siteId, [
                 'name' => $this->offer_name,
                 'description' => $this->offer_description !== '' ? $this->offer_description : null,

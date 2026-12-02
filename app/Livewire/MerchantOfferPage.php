@@ -190,6 +190,14 @@ final class MerchantOfferPage extends Component
     public function saveControls(AffiliateMerchantService $merchants): void
     {
         try {
+            $this->validate([
+                'daily_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'monthly_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'total_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'per_affiliate_conversion_cap' => ['nullable', 'integer', 'min:0'],
+                'monthly_payout_cap_minor' => ['nullable', 'integer', 'min:0'],
+                'total_payout_cap_minor' => ['nullable', 'integer', 'min:0'],
+            ]);
             $merchants->updateOffer(Auth::user(), $this->offerId, [
                 'requires_approval' => $this->requires_approval,
                 'allow_deep_linking' => $this->allow_deep_linking,
@@ -212,6 +220,27 @@ final class MerchantOfferPage extends Component
     public function saveDraft(AffiliateMerchantService $merchants): void
     {
         try {
+            $this->validate([
+                'rate_base_bp' => ['nullable', 'integer', 'min:0'],
+                'rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
+                'cookie_days' => ['nullable', 'integer', 'min:0'],
+                'locking_days' => ['nullable', 'integer', 'min:0'],
+                'min_order_minor' => ['nullable', 'integer', 'min:0'],
+                'max_order_minor' => ['nullable', 'integer', 'min:0'],
+                'allowed_countries_csv' => ['nullable', 'string', 'max:1000'],
+                'allowed_channels_csv' => ['nullable', 'string', 'max:1000'],
+                'allowed_devices_csv' => ['nullable', 'string', 'max:1000'],
+                'promotions' => ['array', 'max:50'],
+                'promotions.*.name' => ['nullable', 'string', 'max:255'],
+                'promotions.*.bonus_rate_bp' => ['nullable', 'integer', 'min:0'],
+                'promotions.*.bonus_fixed_minor' => ['nullable', 'integer', 'min:0'],
+                'promotions.*.starts_at' => ['nullable', 'date'],
+                'promotions.*.ends_at' => ['nullable', 'date'],
+                'eventRates' => ['array', 'max:50'],
+                'eventRates.*.event_type' => ['nullable', 'string', 'max:100'],
+                'eventRates.*.rate_base_bp' => ['nullable', 'integer', 'min:0'],
+                'eventRates.*.rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
+            ]);
             $merchants->updateOffer(Auth::user(), $this->offerId, [
                 'name' => $this->name,
                 'description' => $this->description !== '' ? $this->description : null,
@@ -237,6 +266,10 @@ final class MerchantOfferPage extends Component
     public function createInvitation(AffiliateMerchantService $merchants): void
     {
         try {
+            $this->validate([
+                'invite_email' => ['nullable', 'email', 'max:255'],
+                'invite_expires_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            ]);
             $expiresAt = null;
             $days = $this->intOrNull($this->invite_expires_days);
 
@@ -276,7 +309,10 @@ final class MerchantOfferPage extends Component
     public function saveDeal(AffiliateMerchantService $merchants): void
     {
         $this->validate([
-            'deal_affiliate_email' => ['required', 'email'],
+            'deal_affiliate_email' => ['required', 'email', 'max:255'],
+            'deal_rate_base_bp' => ['nullable', 'integer', 'min:0'],
+            'deal_rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
+            'deal_network_fee_bp' => ['nullable', 'integer', 'min:0', 'max:10000'],
         ]);
 
         try {
@@ -313,6 +349,7 @@ final class MerchantOfferPage extends Component
         $this->validate([
             'coupon_affiliate_email' => ['required', 'email'],
             'coupon_code' => ['required', 'string', 'max:64'],
+            'coupon_ends_at' => ['nullable', 'date'],
         ]);
 
         try {
@@ -353,7 +390,7 @@ final class MerchantOfferPage extends Component
     public function approveApplication(string $applicationId, AffiliateMerchantService $merchants): void
     {
         try {
-            $merchants->reviewApplication(Auth::user(), $applicationId, true);
+            $merchants->reviewApplication(Auth::user(), $this->offerId, $applicationId, true);
 
             $this->resetPage('applicationsPage');
             $this->message = 'Application approved. The affiliate can now build tracking links.';
@@ -366,7 +403,7 @@ final class MerchantOfferPage extends Component
     public function rejectApplication(string $applicationId, AffiliateMerchantService $merchants): void
     {
         try {
-            $merchants->reviewApplication(Auth::user(), $applicationId, false, $this->rejection_reason);
+            $merchants->reviewApplication(Auth::user(), $this->offerId, $applicationId, false, $this->rejection_reason);
 
             $this->rejection_reason = '';
             $this->resetPage('applicationsPage');

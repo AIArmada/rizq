@@ -77,7 +77,7 @@ final class AffiliateMarketplaceService
     private function orderedPublicOffers(?string $search = null): Builder
     {
         return $this->publicOfferQuery($search)
-            ->with(['site', 'category', 'creatives.media'])
+            ->with(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
             ->orderByDesc('is_featured')
             ->orderByDesc('rate_base_bp')
             ->orderBy('id');
@@ -96,10 +96,9 @@ final class AffiliateMarketplaceService
 
         $ids = array_map(static fn (OfferRecord $record): string => $record->id, $records);
 
-        $offers = AffiliateOffer::query()
-            ->withoutOwnerScope()
+        $offers = $this->publicOfferQuery()
             ->whereIn('id', $ids)
-            ->with(['site', 'category', 'creatives.media'])
+            ->with(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
             ->get()
             ->keyBy(static fn (AffiliateOffer $offer): string => (string) $offer->getKey());
 
@@ -273,6 +272,7 @@ final class AffiliateMarketplaceService
         }
 
         $hasApplication = AffiliateOfferApplication::query()
+            ->withoutOwnerScope()
             ->where('offer_id', $offer->getKey())
             ->where('affiliate_id', $affiliateId)
             ->exists();
@@ -468,7 +468,7 @@ final class AffiliateMarketplaceService
 
     public function offerTrackingUrl(AffiliateOfferLink $link): string
     {
-        $tracked = $link->link ?? $link->link()->withoutOwnerScope()->first();
+        $tracked = $link->link;
 
         if ($tracked === null) {
             throw new RuntimeException('Offer link has no tracked link.');

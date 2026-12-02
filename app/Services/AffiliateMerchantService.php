@@ -214,14 +214,13 @@ final class AffiliateMerchantService
         });
     }
 
-    public function reviewApplication(User $user, string $applicationId, bool $approve, ?string $reason = null): AffiliateOfferApplication
+    public function reviewApplication(User $user, string $offerId, string $applicationId, bool $approve, ?string $reason = null): AffiliateOfferApplication
     {
-        return $this->asMerchant($user, function () use ($user, $applicationId, $approve, $reason): AffiliateOfferApplication {
-            $application = AffiliateOfferApplication::query()->whereKey($applicationId)->first();
+        return $this->asMerchant($user, function () use ($user, $offerId, $applicationId, $approve, $reason): AffiliateOfferApplication {
+            $offer = $this->offerFor($user, $offerId);
+            $application = AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->whereKey($applicationId)->first();
 
             abort_unless($application instanceof AffiliateOfferApplication, 404);
-
-            $this->offerFor($user, (string) $application->offer_id);
 
             $reviewedBy = $user->name ?? $user->email;
 
@@ -350,10 +349,10 @@ final class AffiliateMerchantService
                 'description' => $site->description,
                 'status' => $site->status,
                 'catalog_url' => $site->catalog_url,
-                'default_locking_days' => max(0, (int) ($data['default_locking_days'] ?? $site->default_locking_days)),
-                'require_settled_for_payout' => (bool) ($data['require_settled_for_payout'] ?? $site->require_settled_for_payout),
-                'monthly_spend_cap_minor' => $this->nullableMinor($data['monthly_spend_cap_minor'] ?? $site->monthly_spend_cap_minor),
-                'budget_currency' => $this->nullableCurrency($data['budget_currency'] ?? $site->budget_currency),
+                'default_locking_days' => $data['default_locking_days'] ?? $site->default_locking_days,
+                'require_settled_for_payout' => $data['require_settled_for_payout'] ?? $site->require_settled_for_payout,
+                'monthly_spend_cap_minor' => array_key_exists('monthly_spend_cap_minor', $data) ? $data['monthly_spend_cap_minor'] : $site->monthly_spend_cap_minor,
+                'budget_currency' => array_key_exists('budget_currency', $data) ? $data['budget_currency'] : $site->budget_currency,
             ];
 
             return $this->updateSite->execute($site, $payload);
@@ -503,24 +502,6 @@ final class AffiliateMerchantService
 
         return $site->getAttribute($config->ownerTypeColumn) === $user->getMorphClass()
             && (string) $site->getAttribute($config->ownerIdColumn) === (string) $user->getKey();
-    }
-
-    private function nullableMinor(mixed $value): ?int
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        return is_numeric($value) ? max(0, (int) $value) : null;
-    }
-
-    private function nullableCurrency(mixed $value): ?string
-    {
-        if (! is_string($value) || mb_trim($value) === '') {
-            return null;
-        }
-
-        return mb_strtoupper(mb_trim($value));
     }
 
     /**

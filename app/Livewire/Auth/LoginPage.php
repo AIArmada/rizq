@@ -39,7 +39,7 @@ final class LoginPage extends Component
         RateLimiter::hit($accountKey, 60);
         RateLimiter::hit($ipKey, 60);
 
-        if (! Auth::attempt($credentials, $this->remember)) {
+        if (strlen($credentials['password']) > 72 || ! Auth::attempt($credentials, $this->remember)) {
             throw ValidationException::withMessages([
                 'email' => 'Those details do not match our records.',
             ]);

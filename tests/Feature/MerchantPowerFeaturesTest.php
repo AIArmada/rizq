@@ -733,3 +733,34 @@ describe('cross-merchant isolation', function (): void {
             ->and($foreignCoupon->fresh()->is_active)->toBeTrue();
     });
 });
+
+test('clearing settlement fields removes the existing cap and currency', function (): void {
+    $merchant = User::factory()->create();
+    $site = powerSite($merchant, ['monthly_spend_cap_minor' => 250000, 'budget_currency' => 'USD']);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
+        ->set('settlement_spend_cap_minor', '')
+        ->set('settlement_budget_currency', '')
+        ->call('saveSettlementSettings')
+        ->assertSee('Settlement and budget settings saved.');
+
+    expect($site->refresh()->monthly_spend_cap_minor)->toBeNull()
+        ->and($site->budget_currency)->toBeNull();
+});
+
+test('an offer review cannot mutate another offer application even for the same merchant', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = powerSite($merchant);
+    $offer = powerMerchantOffer($site);
+    $other = powerMerchantOffer($site);
+    $application = \AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication::factory()
+        ->forOffer($other)->forAffiliateId((string) $creator->getKey())->pending()->create();
+
+    expect(fn () => app(AffiliateMerchantService::class)->reviewApplication(
+        $merchant, (string) $offer->getKey(), (string) $application->getKey(), true,
+    ))->toThrow(HttpException::class);
+
+    expect($application->refresh()->status)->toBe(\AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending);
+});
