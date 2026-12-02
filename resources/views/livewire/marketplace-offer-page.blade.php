@@ -18,14 +18,16 @@
                 <span class="rate-pill">{{ $offer->formattedRate() }}</span>
                 @if($offer->is_featured)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Featured</span>@endif
                 <span class="rounded-full bg-[#e5f5c8] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#315f43]">✓ Verified merchant</span>
+                @if($deal)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#c7f15c]">Custom deal · @if($deal->rate_fixed_minor !== null){{ app(\App\Services\AffiliateDashboardService::class)->money((int) $deal->rate_fixed_minor, $deal->currency ?? 'MYR') }}@elseif($deal->rate_base_bp !== null){{ number_format($deal->rate_base_bp / 100, 2) }}%@endif</span>@endif
+                @if($lockingDays > 0)<span class="rounded-full bg-[#f1f5ed] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#527463]">{{ $lockingDays }}-day lock</span>@endif
             </div>
             @if($offer->description)<p class="mt-5 max-w-xl text-sm leading-6 text-[#5e7b6e] sm:text-base">{{ $offer->description }}</p>@endif
             <p class="mt-3 text-xs text-[#668575">{{ $offer->cookie_days }} day tracking · {{ ($offer->network_fee_bp ?? config('affiliate-network.fees.default_bp', 0)) / 100 }}% fee on commission · {{ $offer->requires_approval ? 'Application review required' : 'Instant approval' }}</p>
             <div class="mt-6 flex flex-wrap items-center gap-2">
                 <a href="{{ $offer->landing_url }}" target="_blank" rel="noreferrer" class="outline-button">Preview landing page ↗</a>
-                @if($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved)
+                @if($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved)
                     <a href="#link-studio" class="lime-button">Create your link <span>→</span></a>
-                @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Pending)
+                @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending)
                     <span class="rounded-full bg-[#f1f5ed] px-4 py-2.5 text-xs font-bold text-[#5c7a6c]">Pending review</span>
                 @elseif($applicationStatus !== null)
                     <span class="rounded-full bg-[#f1f5ed] px-4 py-2.5 text-xs font-bold text-[#5c7a6c]">{{ $applicationStatus->label() }}</span>
@@ -36,6 +38,93 @@
         </div>
         <span class="hero-script hero-script-marketplace" aria-hidden="true">More<br>opportunity<br>together.</span>
     </section>
+
+    <section class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-2xl border border-[#dbe6dc] bg-white p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">EPC</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ app(\App\Services\AffiliateDashboardService::class)->money((int) round($metrics->epcMinor), $metrics->currency) }}</strong></div>
+        <div class="rounded-2xl border border-[#dbe6dc] bg-white p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">Conversion rate</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ number_format($metrics->conversionRate * 100, 1) }}%</strong></div>
+        <div class="rounded-2xl border border-[#dbe6dc] bg-white p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">Reversal rate</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ number_format($metrics->reversalRate * 100, 1) }}%</strong></div>
+        <div class="rounded-2xl border border-[#dbe6dc] bg-white p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">Avg approval</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ $metrics->avgApprovalHours !== null ? number_format($metrics->avgApprovalHours, 1).'h' : '—' }}</strong></div>
+    </section>
+
+    @if($promotion)
+        <section class="mt-5 flex flex-col gap-2 rounded-3xl border border-[#bcd9a1] bg-[#effbdc] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <p class="eyebrow text-[#52764e]">Active promotion</p>
+                <p class="mt-2 text-sm font-bold text-[#315f43]">{{ $promotion['name'] ?? $promotion['label'] ?? $promotion['title'] ?? 'Bonus earning window' }}</p>
+                @if(isset($promotion['ends_at']))<p class="mt-1 text-[11px] text-[#52764e]">Runs until {{ \Carbon\CarbonImmutable::parse($promotion['ends_at'])->format('j M Y') }}</p>@endif
+            </div>
+            <span class="rate-pill shrink-0">@if(isset($promotion['override_rate_bp'])){{ number_format(((int) $promotion['override_rate_bp']) / 100, 2) }}% override @elseif(isset($promotion['bonus_rate_bp']))+{{ number_format(((int) $promotion['bonus_rate_bp']) / 100, 2) }}% bonus @elseif(isset($promotion['bonus_fixed_minor']))+{{ app(\App\Services\AffiliateDashboardService::class)->money((int) $promotion['bonus_fixed_minor'], $offer->currency ?? 'MYR') }} bonus @elseif(isset($promotion['multiplier'])){{ number_format((float) $promotion['multiplier'], 2) }}× multiplier @else Limited-time bonus @endif</span>
+        </section>
+    @endif
+
+    @php($restrictions = $offer->restrictions ?? [])
+    @if($restrictions !== [])
+        <section class="mt-5 panel-card">
+            <p class="eyebrow">Offer restrictions</p>
+            <div class="mt-3 flex flex-wrap gap-2 text-[11px] font-bold">
+                @foreach(['allowed_countries' => 'Allowed countries', 'blocked_countries' => 'Blocked countries', 'allowed_channels' => 'Allowed channels', 'blocked_channels' => 'Blocked channels', 'allowed_devices' => 'Allowed devices', 'blocked_devices' => 'Blocked devices'] as $key => $label)
+                    @if(! empty($restrictions[$key]) && is_array($restrictions[$key]))
+                        <span class="rounded-full bg-[#f1f5ed] px-3 py-1.5 text-[#527463]">{{ $label }}: {{ implode(', ', $restrictions[$key]) }}</span>
+                    @endif
+                @endforeach
+                @if(isset($restrictions['min_order_minor']))
+                    <span class="rounded-full bg-[#f1f5ed] px-3 py-1.5 text-[#527463]">Min order {{ app(\App\Services\AffiliateDashboardService::class)->money((int) $restrictions['min_order_minor'], $offer->currency ?? 'MYR') }}</span>
+                @endif
+                @if(isset($restrictions['max_order_minor']))
+                    <span class="rounded-full bg-[#f1f5ed] px-3 py-1.5 text-[#527463]">Max order {{ app(\App\Services\AffiliateDashboardService::class)->money((int) $restrictions['max_order_minor'], $offer->currency ?? 'MYR') }}</span>
+                @endif
+            </div>
+        </section>
+    @endif
+
+    @if(! empty($offer->event_rates))
+        <section class="mt-5 panel-card">
+            <p class="eyebrow">Multi-event CPA</p>
+            <h2 class="mt-2 font-display text-2xl leading-none tracking-[-0.05em]">Earn on more than a purchase</h2>
+            <div class="mt-4 overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="text-[#668575]"><tr><th class="p-3">Event</th><th class="p-3">Rate</th></tr></thead>
+                    <tbody>
+                        @foreach($offer->event_rates as $eventName => $rate)
+                            <tr class="border-t border-[#dbe6dc]">
+                                <td class="p-3 font-bold text-[#315f43]">{{ $eventName }}</td>
+                                <td class="p-3">
+                                    @if(is_array($rate))
+                                        @if(isset($rate['rate_fixed_minor']) && is_numeric($rate['rate_fixed_minor']))
+                                            {{ app(\App\Services\AffiliateDashboardService::class)->money((int) $rate['rate_fixed_minor'], $offer->currency ?? 'MYR') }}
+                                        @elseif(isset($rate['rate_base_bp']) && is_numeric($rate['rate_base_bp']))
+                                            {{ number_format(((int) $rate['rate_base_bp']) / 100, 2) }}%
+                                        @else
+                                            —
+                                        @endif
+                                    @elseif(is_numeric($rate))
+                                        {{ app(\App\Services\AffiliateDashboardService::class)->money((int) $rate, $offer->currency ?? 'MYR') }}
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
+
+    @if($coupons->isNotEmpty())
+        <section class="mt-5 panel-card">
+            <p class="eyebrow">Your promo codes</p>
+            <h2 class="mt-2 font-display text-2xl leading-none tracking-[-0.05em]">Exclusive to your audience</h2>
+            <div class="mt-4 flex flex-wrap gap-2">
+                @foreach($coupons as $coupon)
+                    <span wire:key="offer-coupon-{{ $coupon->id }}" class="inline-flex items-center gap-2 rounded-full border border-[#dbe6dc] bg-[#fbfcf9] px-3 py-2">
+                        <span class="font-mono text-xs font-bold text-[#315f43]">{{ $coupon->code }}</span>
+                        <button type="button" x-data="copyButton(@js($coupon->code))" x-on:click="copy" class="text-[10px] font-bold text-[#527463]"><span x-show="! copied">Copy</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                    </span>
+                @endforeach
+            </div>
+        </section>
+    @endif
 
     @if($message)<div class="notice-success mt-5" role="status"><span>✓</span>{{ $message }}</div>@endif
     @if($error)<div class="notice-error mt-5" role="alert"><span>!</span>{{ $error }}</div>@endif
@@ -54,24 +143,24 @@
                 <article wire:key="creative-{{ $creative->id }}" class="program-card">
                     @php($assetUrl = $creative->getAssetUrl())
                     <div class="flex items-start justify-between gap-3">
-                        <div><h3 class="font-bold">{{ $creative->name }}</h3><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $creative->type }}</p></div>
+                        <div><h3 class="font-bold">{{ $creative->name }}</h3><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $creative->type->value }}</p></div>
                     </div>
-                    @if(in_array($creative->type, ['banner', 'image'], true) && $assetUrl)
+                    @if(in_array($creative->type, [\AIArmada\AffiliateNetwork\Data\CreativeType::Banner, \AIArmada\AffiliateNetwork\Data\CreativeType::Image], true) && $assetUrl)
                         <img src="{{ $assetUrl }}" alt="{{ $creative->name }}" class="mt-4 w-full rounded-xl border border-[#dbe6dc] object-cover" loading="lazy">
                         <p class="mt-2 text-xs text-[#668575]">@if($creative->width && $creative->height){{ $creative->width }} × {{ $creative->height }} · @endif<a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">Open full size ↗</a></p>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($assetUrl))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy image URL</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
-                    @elseif(in_array($creative->type, ['text', 'email'], true) && $creative->description)
+                    @elseif(in_array($creative->type, [\AIArmada\AffiliateNetwork\Data\CreativeType::Text, \AIArmada\AffiliateNetwork\Data\CreativeType::Email], true) && $creative->description)
                         <p class="mt-4 rounded-xl bg-[#f1f5ed] p-4 text-sm leading-6 text-[#3c5a4d]">{{ $creative->description }}</p>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($creative->description))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy text</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
-                    @elseif($creative->type === 'html' && $creative->html_code)
+                    @elseif($creative->type === \AIArmada\AffiliateNetwork\Data\CreativeType::Html && $creative->html_code)
                         <pre class="mt-4 overflow-x-auto rounded-xl bg-[#082d25] p-4 font-mono text-xs leading-5 text-[#d9efe0]">{{ $creative->html_code }}</pre>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($creative->html_code))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy HTML</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
                     @elseif($assetUrl)
-                        <div class="mt-4"><a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">@if($creative->type === 'video')Open video @elseif($creative->type === 'document')Open document @elseOpen asset @endif↗</a></div>
+                        <div class="mt-4"><a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">@if($creative->type === \AIArmada\AffiliateNetwork\Data\CreativeType::Video)Open video @elseif($creative->type === \AIArmada\AffiliateNetwork\Data\CreativeType::Document)Open document @elseOpen asset @endif↗</a></div>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($assetUrl))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy URL</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
                     @endif
-                    @if($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved && $links->isNotEmpty())
-                        @php($embedCode = $creative->getEmbedCode($links->first()->display_url))
+                    @if($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved && $links->isNotEmpty())
+                        @php($embedCode = app(\App\Services\AffiliateMarketplaceService::class)->creativeEmbedCode($creative, $links->first()->display_url))
                         @if($embedCode)
                             <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($embedCode))" x-on:click="copy" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]"><span x-show="!copied">Copy embed code</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
                         @endif
@@ -86,12 +175,14 @@
     <section id="link-studio" class="panel-card mt-12 max-w-3xl scroll-mt-24">
         <p class="eyebrow">Link studio</p>
         <h2 class="mt-3 font-display text-3xl leading-none tracking-[-0.05em]">Your tracking links</h2>
-        @if($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved)
+        @if($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved)
             <p class="mt-2 text-sm text-[#5c7a6c]">Mint a tracked deep link for this offer. Every click and conversion flows back to your dashboard.</p>
-            <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div><label class="field-label" for="linkCampaign">Campaign sub ID</label><input id="linkCampaign" type="text" wire:model.blur="linkCampaign" class="form-input" placeholder="my-first-campaign"></div>
-                <button wire:loading.attr="disabled" wire:click="createOfferLink('{{ $offer->id }}')" class="lime-button">Create link <span>→</span></button>
+                <div><label class="field-label" for="linkSub2">Sub ID 2 <span class="font-normal normal-case tracking-normal text-[#6b8a79]">(optional)</span></label><input id="linkSub2" type="text" wire:model.blur="linkSub2" class="form-input" placeholder="audience" autocomplete="off"></div>
+                <div><label class="field-label" for="linkSub3">Sub ID 3 <span class="font-normal normal-case tracking-normal text-[#6b8a79]">(optional)</span></label><input id="linkSub3" type="text" wire:model.blur="linkSub3" class="form-input" placeholder="placement" autocomplete="off"></div>
             </div>
+            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="createOfferLink('{{ $offer->id }}')" class="lime-button">Create link <span>→</span></button></div>
             <div class="mt-5 border-t border-[#e2ebe0] pt-5">
                 <p class="field-label">Link style</p>
                 <div class="mt-2 flex flex-wrap gap-4" role="radiogroup" aria-label="Link style">
@@ -123,6 +214,8 @@
                                 <a href="{{ $link->display_url }}">Open link ↗</a>
                                 <button type="button" x-data="copyButton(@js($link->display_url))" x-on:click="copy"><span x-show="!copied">Copy link</span><span x-cloak x-show="copied">Copied ✓</span></button>
                                 @if($link->sub_id)<span class="font-normal text-[#668575]">Campaign: {{ $link->sub_id }}</span>@endif
+                                @if($link->sub_id_2)<span class="font-normal text-[#668575]">Sub 2: {{ $link->sub_id_2 }}</span>@endif
+                                @if($link->sub_id_3)<span class="font-normal text-[#668575]">Sub 3: {{ $link->sub_id_3 }}</span>@endif
                             </div>
                         </div>
                         <div class="shrink-0 text-right"><p class="text-sm font-bold">{{ number_format($link->clicks) }}</p><p class="text-[10px] uppercase tracking-wider text-[#668575]">clicks</p></div>
@@ -131,7 +224,7 @@
                     <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-7 text-center text-sm text-[#5c7a6c]">No links yet — create your first one above.</div>
                 @endforelse
             </div>
-        @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Pending)
+        @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending)
             <p class="mt-3 text-sm text-[#5c7a6c]">Your application is under review. The link studio unlocks once the merchant approves you.</p>
         @else
             <p class="mt-3 text-sm text-[#5c7a6c]">Apply to this offer to unlock the link studio and start earning.</p>

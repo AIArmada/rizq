@@ -29,6 +29,7 @@
                 <a href="{{ route('merchants.index') }}" class="sidebar-link {{ request()->routeIs('merchants.*') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">❖</span>Merchants</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('merchant.dashboard') }}" class="sidebar-link {{ request()->routeIs('merchant.*') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">▤</span>Merchant portal</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('affiliate.dashboard') }}#create-link" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">↗</span>Your links</span><span class="text-xs opacity-70">↗</span></a>
+                <a href="{{ route('affiliate.postbacks') }}" class="sidebar-link {{ request()->routeIs('affiliate.postbacks') ? 'sidebar-link-active' : '' }}"><span class="flex items-center gap-3"><span class="sidebar-icon">⚡</span>Postbacks</span><span class="text-xs opacity-70">↗</span></a>
                 <a href="{{ route('affiliate.dashboard') }}#analytics" class="sidebar-link"><span class="flex items-center gap-3"><span class="sidebar-icon">▥</span>Analytics</span><span class="text-xs opacity-70">↗</span></a>
             </div>
 

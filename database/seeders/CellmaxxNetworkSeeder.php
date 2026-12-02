@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use AIArmada\AffiliateNetwork\Enums\OfferStatus;
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\OfferImportService;
+use AIArmada\AffiliateNetwork\Data\CreativeType;
+use AIArmada\AffiliateNetwork\Data\OfferStatus;
+use AIArmada\AffiliateNetwork\Data\SiteStatus;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\PublishOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\SyncSiteOffers;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -43,16 +47,17 @@ final class CellmaxxNetworkSeeder extends Seeder
             'owner_type' => $merchant->getMorphClass(),
             'owner_id' => $merchant->getKey(),
             'description' => 'The reference merchant for the Rizq creator network.',
-            'status' => AffiliateSite::STATUS_VERIFIED,
+            'status' => SiteStatus::Verified,
             'verification_method' => 'file',
-            'verified_at' => now(),
+            'verified_at' => CarbonImmutable::now(),
         ]);
         $site->update([
             'catalog_url' => $baseUrl.'/api/affiliates',
             'catalog_token_encrypted' => encrypt($token),
         ]);
+        $site->refresh();
 
-        $result = app(OfferImportService::class)->syncAll($site);
+        $result = app(SyncSiteOffers::class)->execute($site->toRecord());
 
         if ($result['failed'] > 0 || $result['programs'] === 0) {
             throw new RuntimeException('CellMaxx catalog sync failed. Check merchant HTTPS, credentials, and the active program.');
@@ -60,17 +65,18 @@ final class CellmaxxNetworkSeeder extends Seeder
 
         $offer = $site->offers()->where('subject_key', 'CELLMAXX-5G-PRO')->firstOrFail();
         $offer->update([
-            'status' => OfferStatus::Published,
             'requires_approval' => false,
             'is_featured' => true,
             'description' => 'Share the CellMaxx 5G Signal Booster Pro. Earn 15% on each RM 899 demo order, with a 30 day tracking window.',
             'terms' => 'Demo program. No real charges or payouts. Share accurate product information and disclose your affiliate relationship.',
             'network_fee_bp' => 200,
         ]);
+        app(PublishOffer::class)->execute($offer);
+
         $banner = AffiliateOfferCreative::query()->firstOrCreate([
             'offer_id' => $offer->getKey(), 'name' => 'CellMaxx product image',
         ], [
-            'type' => AffiliateOfferCreative::TYPE_BANNER,
+            'type' => CreativeType::Banner,
             'is_active' => true,
         ]);
 

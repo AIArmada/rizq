@@ -1,17 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Seeders;
 
-use AIArmada\AffiliateNetwork\Enums\OfferStatus;
-use AIArmada\AffiliateNetwork\Enums\OfferVisibility;
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\NetworkBooks;
-use AIArmada\AffiliateNetwork\Services\OfferLinkService;
-use AIArmada\AffiliateNetwork\Services\OfferManagementService;
+use AIArmada\AffiliateNetwork\Data\CreativeType;
+use AIArmada\AffiliateNetwork\Data\OfferStatus;
+use AIArmada\AffiliateNetwork\Data\OfferVisibility;
+use AIArmada\AffiliateNetwork\Data\SiteStatus;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\ReconcileOfferLedger;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -32,23 +38,23 @@ class DatabaseSeeder extends Seeder
             ['email' => 'admin@rizq.test'],
             [
                 'name' => 'Rizq Operator',
-                'password' => Hash::make(env('RIZQ_ADMIN_PASSWORD', 'password')),
-                'email_verified_at' => now(),
+                'password' => Hash::make((string) config('demo.password')),
+                'email_verified_at' => CarbonImmutable::now(),
                 'is_admin' => true,
             ],
         );
 
         $nadiya = User::query()->updateOrCreate(
             ['email' => 'nadiya@rizq.test'],
-            ['name' => 'Nadiya Rahman', 'password' => Hash::make('password'), 'email_verified_at' => now()],
+            ['name' => 'Nadiya Rahman', 'password' => Hash::make('password'), 'email_verified_at' => CarbonImmutable::now()],
         );
         $farid = User::query()->updateOrCreate(
             ['email' => 'farid@rizq.test'],
-            ['name' => 'Farid Iskandar', 'password' => Hash::make('password'), 'email_verified_at' => now()],
+            ['name' => 'Farid Iskandar', 'password' => Hash::make('password'), 'email_verified_at' => CarbonImmutable::now()],
         );
         $sara = User::query()->updateOrCreate(
             ['email' => 'sara@rizq.test'],
-            ['name' => 'Sara Lim', 'password' => Hash::make('password'), 'email_verified_at' => now()],
+            ['name' => 'Sara Lim', 'password' => Hash::make('password'), 'email_verified_at' => CarbonImmutable::now()],
         );
 
         $site = AffiliateSite::query()->updateOrCreate(
@@ -56,16 +62,16 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Rakan Tools',
                 'description' => 'Practical tools for people building useful things online.',
-                'status' => AffiliateSite::STATUS_VERIFIED,
+                'status' => SiteStatus::Verified,
                 'verification_method' => 'dns',
-                'verified_at' => now(),
+                'verified_at' => CarbonImmutable::now(),
             ],
         );
 
         $offers = collect([
-            ['slug' => 'notion-for-builders', 'name' => 'Notion for Builders', 'description' => 'A calmer way to organise research, launches, and the work between ideas.', 'rate_base_bp' => 1800, 'landing_url' => 'https://www.notion.so/', 'network_fee_bp' => 200, 'volume_tiers' => [['min_volume_minor' => 500000, 'rate_bp' => 2200]]],
-            ['slug' => 'loom-for-remote-teams', 'name' => 'Loom for Remote Teams', 'description' => 'Replace another meeting with a clear, human video message.', 'rate_base_bp' => 2200, 'landing_url' => 'https://www.loom.com/'],
-            ['slug' => 'wise-business', 'name' => 'Wise Business', 'description' => 'Move money across borders with less friction and a clearer fee.', 'rate_base_bp' => 1200, 'landing_url' => 'https://wise.com/'],
+            ['slug' => 'notion-for-builders', 'name' => 'Notion for Builders', 'description' => 'A calmer way to organise research, launches, and the work between ideas.', 'rate_base_bp' => 1800, 'landing_url' => 'https://rakan.tools/offers/notion-for-builders', 'network_fee_bp' => 200, 'volume_tiers' => [['min_volume_minor' => 500000, 'rate_bp' => 2200]]],
+            ['slug' => 'loom-for-remote-teams', 'name' => 'Loom for Remote Teams', 'description' => 'Replace another meeting with a clear, human video message.', 'rate_base_bp' => 2200, 'landing_url' => 'https://rakan.tools/offers/loom-for-remote-teams'],
+            ['slug' => 'wise-business', 'name' => 'Wise Business', 'description' => 'Move money across borders with less friction and a clearer fee.', 'rate_base_bp' => 1200, 'landing_url' => 'https://rakan.tools/offers/wise-business'],
         ])->map(function (array $data) use ($site): AffiliateOffer {
             $offer = AffiliateOffer::query()->updateOrCreate(
                 ['slug' => $data['slug']],
@@ -77,23 +83,27 @@ class DatabaseSeeder extends Seeder
                     'cookie_days' => 30,
                     'requires_approval' => false,
                     'is_featured' => $data['slug'] === 'notion-for-builders',
+                    'published_at' => CarbonImmutable::now(),
                     'terms' => 'Share with context and follow the merchant brand guidelines.',
                 ]),
             );
 
             AffiliateOfferCreative::query()->firstOrCreate(
                 ['offer_id' => $offer->getKey(), 'name' => 'Default text creative'],
-                ['type' => AffiliateOfferCreative::TYPE_TEXT, 'description' => 'Use this offer in a post, newsletter, or direct recommendation.', 'is_active' => true, 'sort_order' => 0],
+                ['type' => CreativeType::Text, 'description' => 'Use this offer in a post, newsletter, or direct recommendation.', 'is_active' => true, 'sort_order' => 0],
             );
 
             return $offer;
         });
 
-        $offerLinks = app(OfferLinkService::class);
+        $applyToOffer = app(ApplyToOffer::class);
+        $createOfferLink = app(CreateOfferLink::class);
+        $postConversionLeg = app(PostConversionLeg::class);
+        $reconcile = app(ReconcileOfferLedger::class);
         $nadiyaId = (string) $nadiya->getKey();
 
         foreach ($offers as $offer) {
-            app(OfferManagementService::class)->applyForOffer($offer, $nadiyaId, 'Seeded demo access.');
+            $applyToOffer->execute((string) $offer->getKey(), $nadiyaId, 'Seeded demo access.');
 
             $networkLink = AffiliateOfferLink::query()
                 ->where('offer_id', $offer->getKey())
@@ -101,21 +111,26 @@ class DatabaseSeeder extends Seeder
                 ->first();
 
             if (! $networkLink instanceof AffiliateOfferLink) {
-                $networkLink = $offerLinks->createLink($offer, $nadiyaId, ['sub_id' => 'seed']);
-                $networkLink->update(['clicks' => random_int(42, 180)]);
+                $networkLink = $createOfferLink->execute((string) $offer->getKey(), $nadiyaId, ['sub_id' => 'seed']);
+                $networkLink->forceFill(['clicks' => random_int(42, 180)])->save();
             }
-
-            // Conversions ride the real books: legs post idempotently, then
-            // counters and creator earnings derive from them.
-            $books = app(NetworkBooks::class);
 
             foreach ([89900, 45900] as $index => $revenue) {
-                $books->post($networkLink, $revenue, 'MYR', 'SEED-'.$offer->slug.'-'.($index + 1));
+                $postConversionLeg->execute(
+                    offerId: (string) $offer->getKey(),
+                    affiliateId: $nadiyaId,
+                    revenueMinor: $revenue,
+                    currency: 'MYR',
+                    externalReference: 'SEED-'.$offer->slug.'-'.($index + 1),
+                    linkId: (string) $networkLink->getKey(),
+                    linkCode: $networkLink->trackedSlug(),
+                    siteId: (string) $site->getKey(),
+                );
             }
 
-            $books->recountLinkCounters($networkLink->refresh());
+            $reconcile->execute((string) $offer->getKey(), true);
         }
 
-        $this->command?->info('Rizq demo data ready. Admin: admin@rizq.test / '.env('RIZQ_ADMIN_PASSWORD', 'password'));
+        $this->command?->info('Rizq demo data ready. Admin: admin@rizq.test / '.config('demo.password'));
     }
 }

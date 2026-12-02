@@ -1,9 +1,10 @@
 <?php
 
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\CreatorBalances;
+use AIArmada\AffiliateNetwork\Data\OfferSource;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorBalancesQuery;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\CommerceSupport\Support\PublicHttpUrlGuard;
 use App\Models\User;
 use App\Services\AffiliateMarketplaceService;
@@ -44,7 +45,7 @@ test('reference merchant catalog creates a published offer without generating fi
 
     $offer = AffiliateOffer::query()->firstOrFail();
     expect($offer->rate_base_bp)->toBe(1500);
-    expect($offer->source)->toBe('mirrored');
+    expect($offer->source)->toBe(OfferSource::Mirrored);
     expect($offer->isActive())->toBeTrue();
     expect($offer->site->owner->email)->toBe('merchant@cellmaxx.test');
     $this->assertDatabaseCount($offer->getTable(), 1);
@@ -75,16 +76,22 @@ test('a CellMaxx order credits the creator once and remains reconciled after dup
     $marketplace = app(AffiliateMarketplaceService::class);
     $marketplace->applyToOffer((string) $creator->id, (string) $offer->id);
     $link = $marketplace->createOfferLink((string) $creator->id, (string) $offer->id);
-    $payload = ['site' => 'cellmaxx.test', 'link_code' => $link->trackedSlug(), 'external_reference' => 'CMX-REFERENCE-1', 'revenue_minor' => 89900, 'currency' => 'MYR'];
+    $payload = [
+        'site' => 'cellmaxx.test', 'link_code' => $link->trackedSlug(), 'external_reference' => 'CMX-REFERENCE-1',
+        'revenue_minor' => 89900, 'currency' => 'MYR', 'engine_touch_at' => null,
+        'network_clicked_at' => now()->toIso8601String(),
+    ];
 
     $this->postJson('/api/affiliate-network/conversions', $payload, ['Authorization' => 'Bearer test-merchant-token'])
-        ->assertOk()->assertJsonPath('duplicate', false)->assertJsonPath('conversion.commission_minor', 13485)
-        ->assertJsonPath('conversion.fee_minor', 270)->assertJsonPath('conversion.payout_minor', 13215);
+        ->assertOk()->assertJsonPath('duplicate', false)->assertJsonPath('conversion.commissionMinor', 13485)
+        ->assertJsonPath('conversion.feeMinor', 270)->assertJsonPath('conversion.payoutMinor', 13215);
     $this->postJson('/api/affiliate-network/conversions', $payload, ['Authorization' => 'Bearer test-merchant-token'])
         ->assertOk()->assertJsonPath('duplicate', true);
 
-    expect(app(CreatorBalances::class)->for((string) $creator->id))->toBe(['MYR' => 13215]);
+    $balances = app(CreatorBalancesQuery::class)->for((string) $creator->id);
+    expect($balances['MYR']->payableMinor)->toBe(13215)
+        ->and($balances['MYR']->netPayableMinor)->toBe(13215);
     expect($link->refresh()->conversions)->toBe(1);
-    expect($link->affiliate->is($creator))->toBeTrue();
+    expect($link->affiliate_id)->toBe((string) $creator->id);
     $this->actingAs($creator)->get('/affiliate')->assertSee('RM 132.15');
 });

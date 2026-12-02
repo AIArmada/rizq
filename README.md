@@ -4,11 +4,11 @@ Rizq is a creator-first affiliate network for turning trusted recommendations in
 
 ## Stack
 
-- Laravel 13 and PHP 8.3+
+- Laravel 13 and PHP 8.5+
 - Livewire 4 with Tailwind CSS 4 and Vite
 - Filament 5 admin panel
 - AIArmada `affiliate-network` on `dev-main` (standalone marketplace; no engine install)
-- AIArmada Filament adapters plus Commerce Support, Contacting, and Authz
+- AIArmada Filament adapter plus Commerce Support and Links
 - Pest 5, Laravel Pint, and Laravel Boost
 
 ## Local setup
@@ -30,7 +30,7 @@ npm install
 npm run build
 ```
 
-The seed creates demo accounts, a public creator program with Starter/Momentum/Signal tiers, three marketplace offers, tracked links, attributed conversions, and funded balances.
+The seed creates demo accounts, one verified merchant, three marketplace offers, tracked links, and posted conversion legs.
 
 Demo access:
 
@@ -41,16 +41,18 @@ Creator: farid@rizq.test / password
 Creator: sara@rizq.test / password
 ```
 
-Set `RIZQ_ADMIN_PASSWORD` before seeding to change the admin password.
+Set `RIZQ_DEMO_PASSWORD` before seeding to change the demo passwords.
 
 ## Product surfaces
 
-- `/` — marketing landing page with earnings estimator and program discovery
+- `/` — marketing landing page with earnings estimator and offer discovery
 - `/register` and `/login` — creator onboarding and authentication
-- `/affiliate` — earning dashboard, link studio, conversion ledger, trend view, and payout request
-- `/marketplace` — searchable public programs and merchant offers
-- `/r/{affiliateCode}` — package-powered referral capture and cookie attribution
-- `/admin` — Filament operations panel for affiliates, programs, offers, conversions, links, and payouts
+- `/affiliate` — earning dashboard, link studio, conversion receipts, and click trend
+- `/marketplace` — searchable public merchant offers
+- `/merchants` — verified merchant directory and profiles
+- `/merchant` — merchant self-service portal (sites, offers, applications)
+- `/go/{slug}` and `/go/{handle}/{slug}` — package-powered tracking links
+- `/admin` — Filament operations panel for sites, offers, applications, and statements
 
 ## Verification
 
@@ -62,7 +64,7 @@ npm run build
 
 ## Operational test rig (cellmaxx)
 
-For the affiliates/affiliate-network operational test, composer is wired to
+For the affiliate-network operational test, composer is wired to
 the local monorepo via path repositories (`../commerce/packages/*`,
 symlinked), so package edits take effect immediately in both this app and
 the `cellmaxx` merchant store.
@@ -75,7 +77,3 @@ Test-only pieces (safe to remove):
 - `AFFILIATE_NETWORK_POSTBACKS_ENABLED=true` exposes the package merchant
   postback endpoint (`POST /api/affiliate-network/conversions`); merchants
   authenticate with their site catalog token.
-- `AFFILIATES_LINK_ALLOWED_HOSTS` must list every host signed program links
-  may target (own domain + merchant domains).
-
-The application uses the AIArmada package migrations directly and includes an idempotent dependency migration for activity log, audits, tags, and media tables so repeated `migrate:fresh` runs remain reliable.

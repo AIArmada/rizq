@@ -7,8 +7,6 @@
     "license": "MIT",
     "repositories": [
         {"type": "path", "url": "../commerce/packages/commerce-support", "options": {"symlink": true, "versions": {"aiarmada/commerce-support": "dev-main"}}},
-        {"type": "path", "url": "../commerce/packages/contacting", "options": {"symlink": true, "versions": {"aiarmada/contacting": "dev-main"}}},
-        {"type": "path", "url": "../commerce/packages/authz", "options": {"symlink": true, "versions": {"aiarmada/authz": "dev-main"}}},
         {"type": "path", "url": "../commerce/packages/affiliate-network", "options": {"symlink": true, "versions": {"aiarmada/affiliate-network": "dev-main"}}},
         {"type": "path", "url": "../commerce/packages/filament-affiliate-network", "options": {"symlink": true, "versions": {"aiarmada/filament-affiliate-network": "dev-main"}}},
         {"type": "path", "url": "../commerce/packages/links", "options": {"symlink": true, "versions": {"aiarmada/links": "dev-main"}}}

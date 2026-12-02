@@ -1,9 +1,9 @@
 <?php
 
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\NetworkBooks;
-use AIArmada\AffiliateNetwork\Services\OfferLinkService;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
 use App\Services\AffiliateDashboardService;
@@ -24,12 +24,14 @@ test('admins can open the network console pages', function (): void {
     $this->actingAs($admin)->get('/admin/affiliate-offers')->assertOk();
     $this->actingAs($admin)->get('/admin/affiliate-offer-applications')->assertOk();
     $this->actingAs($admin)->get('/admin/affiliate-network/merchant-dashboard')->assertOk();
+    $this->actingAs($admin)->get('/admin/merchant-statements')->assertOk();
 });
 
 test('non-admins cannot open console pages', function (): void {
     $user = User::factory()->create(['is_admin' => false]);
 
     $this->actingAs($user)->get('/admin/affiliate-sites')->assertForbidden();
+    $this->actingAs($user)->get('/admin/merchant-statements')->assertForbidden();
 });
 
 test('sign out works from the workspace shell', function (): void {
@@ -53,11 +55,11 @@ test('dashboard offer links are clean and redirect', function (): void {
         'visibility' => 'public',
         'requires_approval' => false,
     ]);
-    app(OfferLinkService::class)->createLink($offer, (string) $user->getKey());
+    app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
 
     $displayUrl = app(AffiliateDashboardService::class)
         ->links((string) $user->getKey())
-        ->firstWhere('link_kind', 'offer')
+        ->first()
         ?->display_url;
 
     expect($displayUrl)->toBeString()->and($displayUrl)->toContain('/go/')
@@ -97,9 +99,17 @@ test('dashboard summary derives earnings from posted legs', function (): void {
         'network_fee_bp' => 0,
         'requires_approval' => false,
     ]);
-    $link = app(OfferLinkService::class)->createLink($offer, (string) $user->getKey());
+    $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
 
-    app(NetworkBooks::class)->post($link, 10000, 'MYR', 'RIZQ-EARN-1');
+    app(PostConversionLeg::class)->execute(
+        offerId: (string) $offer->getKey(),
+        affiliateId: (string) $user->getKey(),
+        revenueMinor: 10000,
+        currency: 'MYR',
+        externalReference: 'RIZQ-EARN-1',
+        linkId: (string) $link->getKey(),
+        siteId: (string) $site->getKey(),
+    );
 
     $summary = app(AffiliateDashboardService::class)->summary((string) $user->getKey());
 

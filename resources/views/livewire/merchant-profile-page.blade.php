@@ -11,31 +11,6 @@
                 <a href="https://{{ $site->domain }}" target="_blank" rel="noreferrer" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-[#315f43]">Visit {{ $site->domain }} ↗</a>
                 <a href="#offers" class="lime-button">View offers <span>→</span></a>
             </div>
-            @if($site->publicContactMethods->isNotEmpty())
-                <div class="mt-6 flex flex-wrap gap-2">
-                    @foreach($site->publicContactMethods as $contact)
-                        @php($display = $contact->display_value ?: $contact->value)
-                        @if($contact->type === 'email')
-                            <a wire:key="contact-{{ $contact->id }}" href="mailto:{{ $contact->value }}" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: 'Email' }}: {{ $display }}</a>
-                        @elseif($contact->type === 'website')
-                            <a wire:key="contact-{{ $contact->id }}" href="{{ \Illuminate\Support\Str::startsWith($contact->value, ['http://', 'https://']) ? $contact->value : 'https://'.$contact->value }}" target="_blank" rel="noreferrer" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: 'Website' }} ↗</a>
-                        @elseif(in_array($contact->type, ['phone', 'mobile'], true))
-                            <a wire:key="contact-{{ $contact->id }}" href="tel:{{ $contact->value }}" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: ucfirst($contact->type) }}: {{ $display }}</a>
-                        @else
-                            <span wire:key="contact-{{ $contact->id }}" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ $contact->label ?: ucfirst($contact->type) }}: {{ $display }}</span>
-                        @endif
-                    @endforeach
-                </div>
-            @endif
-            @if($site->publicSocialProfiles->isNotEmpty())
-                <div class="mt-3 flex flex-wrap gap-2">
-                    @foreach($site->publicSocialProfiles as $profile)
-                        @if($profile->profileUrl())
-                            <a wire:key="social-{{ $profile->id }}" href="{{ $profile->profileUrl() }}" target="_blank" rel="noreferrer" class="rounded-full border border-[#c7d9c3] bg-white/60 px-3.5 py-2 text-xs font-bold text-[#315f43]">{{ ucfirst($profile->platform) }}{{ $profile->handle ? ' · '.$profile->handle : '' }} ↗</a>
-                        @endif
-                    @endforeach
-                </div>
-            @endif
         </div>
         <span class="hero-script hero-script-marketplace" aria-hidden="true">More<br>opportunity<br>together.</span>
     </section>
@@ -56,7 +31,7 @@
             @forelse($offers as $offer)
                 <article wire:key="merchant-profile-offer-{{ $offer->id }}" class="offer-card">
                     <div class="offer-art offer-art-{{ $loop->iteration % 3 + 1 }}">
-                        @php($art = $offer->creatives->firstWhere('type', 'banner')?->getAssetUrl())
+                        @php($art = $offer->creatives->firstWhere('type', \AIArmada\AffiliateNetwork\Data\CreativeType::Banner)?->getAssetUrl())
                         @if($art)<img src="{{ $art }}" alt="{{ $offer->name }}" class="absolute inset-0 h-full w-full object-cover" loading="lazy">@endif
                         <span class="offer-art-label relative z-10">{{ $offer->category?->name ?? 'Partner offer' }}</span>
                     </div>
@@ -73,7 +48,7 @@
                             <span class="text-xs text-[#668575]">{{ $offer->cookie_days }} day tracking · {{ ($offer->network_fee_bp ?? config('affiliate-network.fees.default_bp', 0)) / 100 }}% fee on commission</span>
                             <div class="flex flex-wrap gap-2">
                                 <a href="{{ $offer->landing_url }}" target="_blank" rel="noreferrer" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]">Preview</a>
-                                @if(($applicationStatuses[$offer->id] ?? null) === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved)
+                                @if(($applicationStatuses[$offer->id] ?? null) === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved)
                                     <span class="rounded-full bg-[#e5f5c8] px-3.5 py-2 text-xs font-bold text-[#315f43]">✓ Approved</span>
                                     @if(isset($defaultLinks[$offer->id]))
                                         <a href="{{ $defaultLinks[$offer->id] }}" class="text-xs font-bold text-[#315f43]">Open link ↗</a>
@@ -81,7 +56,7 @@
                                     @else
                                         <button wire:loading.attr="disabled" wire:click="createOfferLink('{{ $offer->id }}')" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]">Get link <span class="ml-1">→</span></button>
                                     @endif
-                                @elseif(($applicationStatuses[$offer->id] ?? null) === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Pending)
+                                @elseif(($applicationStatuses[$offer->id] ?? null) === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending)
                                     <span class="rounded-full bg-[#f1f5ed] px-3.5 py-2 text-xs font-bold text-[#5c7a6c]">Pending review</span>
                                 @elseif(isset($applicationStatuses[$offer->id]))
                                     <span class="rounded-full bg-[#f1f5ed] px-3.5 py-2 text-xs font-bold text-[#5c7a6c]">{{ $applicationStatuses[$offer->id]->label() }}</span>

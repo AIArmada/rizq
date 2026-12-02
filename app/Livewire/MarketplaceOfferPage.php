@@ -7,13 +7,21 @@ namespace App\Livewire;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 final class MarketplaceOfferPage extends Component
 {
     public string $offerId = '';
 
+    #[Url(as: 'invite', except: '')]
+    public string $inviteToken = '';
+
     public string $linkCampaign = '';
+
+    public string $linkSub2 = '';
+
+    public string $linkSub3 = '';
 
     public string $linkStyle = 'short';
 
@@ -37,7 +45,7 @@ final class MarketplaceOfferPage extends Component
 
     public function mount(string $offer, AffiliateMarketplaceService $marketplace): void
     {
-        $this->offerId = (string) $marketplace->publicOffer($offer)->getKey();
+        $this->offerId = (string) $marketplace->accessibleOffer($offer, $this->affiliateId(), $this->invitationToken())->getKey();
     }
 
     public function applyToOffer(string $offerId, AffiliateMarketplaceService $marketplace): void
@@ -45,7 +53,7 @@ final class MarketplaceOfferPage extends Component
         $this->resetFeedback();
 
         try {
-            $application = $marketplace->applyToOffer($this->affiliateId(), $offerId, 'I want to promote this offer.');
+            $application = $marketplace->applyToOffer($this->affiliateId(), $offerId, 'I want to promote this offer.', $this->invitationToken());
             $this->message = $application->isApproved() ? 'Offer approved. It is ready for a deep link.' : 'Application sent for review.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -70,7 +78,9 @@ final class MarketplaceOfferPage extends Component
                     'utm_content' => $this->utm_content,
                 ]),
                 $this->linkStyle === 'branded' ? 'branded' : null,
-                $this->linkStyle === 'branded' && $this->linkLabel !== '' ? mb_substr($this->linkLabel, 0, 60) : null
+                $this->linkStyle === 'branded' && $this->linkLabel !== '' ? mb_substr($this->linkLabel, 0, 60) : null,
+                $this->linkSub2 !== '' ? mb_substr($this->linkSub2, 0, 120) : null,
+                $this->linkSub3 !== '' ? mb_substr($this->linkSub3, 0, 120) : null,
             );
             $this->createdLink = $marketplace->offerTrackingUrl($link);
             $this->message = 'Deep link created. Copy it into your next post.';
@@ -91,14 +101,24 @@ final class MarketplaceOfferPage extends Component
     {
         $marketplace = app(AffiliateMarketplaceService::class);
         $affiliateId = $this->affiliateId();
-        $offer = $marketplace->publicOffer($this->offerId);
+        $offer = $marketplace->accessibleOffer($this->offerId, $affiliateId, $this->invitationToken());
 
         return view('livewire.marketplace-offer-page', [
             'offer' => $offer,
             'handle' => $marketplace->affiliateHandle($affiliateId),
             'applicationStatus' => $marketplace->applicationStatuses($affiliateId, [$offer->getKey()])[$offer->getKey()] ?? null,
             'links' => app(AffiliateDashboardService::class)->linksForOffer($affiliateId, (string) $offer->getKey()),
+            'metrics' => $marketplace->offerMetric($offer),
+            'promotion' => $marketplace->activePromotion($offer),
+            'deal' => $marketplace->dealForOffer($affiliateId, (string) $offer->getKey()),
+            'coupons' => $marketplace->couponsForOffer($affiliateId, (string) $offer->getKey()),
+            'lockingDays' => $offer->locking_days > 0 ? $offer->locking_days : (int) ($offer->site?->default_locking_days ?? config('affiliate-network.locking.default_days', 0)),
         ])->layout('layouts.app');
+    }
+
+    private function invitationToken(): ?string
+    {
+        return $this->inviteToken !== '' ? $this->inviteToken : null;
     }
 
     private function affiliateId(): string

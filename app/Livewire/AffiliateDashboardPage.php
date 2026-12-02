@@ -93,6 +93,8 @@ final class AffiliateDashboardPage extends Component
             'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
             'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
             'conversions' => $dashboard->conversions($affiliateId),
+            'coupons' => $dashboard->coupons($affiliateId),
+            'deals' => $dashboard->deals($affiliateId),
         ])->layout('layouts.app');
     }
 
