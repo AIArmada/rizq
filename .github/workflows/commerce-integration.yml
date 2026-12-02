@@ -22,7 +22,7 @@ jobs:
         with:
           path: rizq
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: AIArmada/commerce
           ref: 419e9ea8f2a46865ccb99893a342e8646359ab5b
@@ -64,3 +64,29 @@ jobs:
       - name: Run test suite
         working-directory: rizq
         run: php artisan test
+
+  publish-lock:
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/refactor/commerce-alignment-performance' }}
+    needs: integration
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: resolved-composer-lock
+          path: resolved-lock
+      - name: Commit resolved lockfile to the PR branch
+        run: |
+          cp resolved-lock/composer.lock composer.lock
+          if git diff --quiet -- composer.lock; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add composer.lock
+          git commit -m 'Lock resolved Commerce dependencies'
+          git push origin HEAD:refs/heads/refactor/commerce-alignment-performance
