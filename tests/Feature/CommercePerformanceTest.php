@@ -13,6 +13,7 @@ use App\Services\AffiliateMarketplaceService;
 use App\Services\AffiliateMerchantService;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -202,4 +203,90 @@ test('filament date time formatting uses local display time while storage stays 
     expect($column->formatState('2026-12-02 16:00:00'))->toBe(
         \Carbon\CarbonImmutable::parse('2026-12-02 16:00:00', 'UTC')->setTimezone(config('app.display_timezone'))->format('Y-m-d H:i')
     );
+});
+
+test('batched tracking link lookup and analytics keep constant database round trips', function (): void {
+    $creator = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $action = app(CreateOfferLink::class);
+    $ids = [];
+    foreach (range(1, 12) as $index) {
+        $offer = AffiliateOffer::factory()->published()->forSite($site)->create(['requires_approval' => false]);
+        $id = (string) $offer->getKey();
+        $action->execute($id, (string) $creator->getKey());
+        $action->execute($id, (string) $creator->getKey());
+        $ids[] = $id;
+    }
+
+    $marketplace = app(AffiliateMarketplaceService::class);
+    $dashboard = app(AffiliateDashboardService::class);
+    $affiliateId = (string) $creator->getKey();
+    $marketplace->defaultLinkUrls($affiliateId, [$ids[0]]);
+    $dashboard->clicksTrend($affiliateId);
+
+    DB::enableQueryLog();
+    try {
+        DB::flushQueryLog();
+        expect($marketplace->defaultLinkUrls($affiliateId, [$ids[0]]))->toHaveCount(1);
+        $singleQueries = count(DB::getQueryLog());
+
+        DB::flushQueryLog();
+        expect($marketplace->defaultLinkUrls($affiliateId, $ids))->toHaveCount(12);
+        expect(count(DB::getQueryLog()))->toBe($singleQueries)
+            ->and($singleQueries)->toBeLessThanOrEqual(3);
+
+        DB::flushQueryLog();
+        expect($dashboard->clicksTrend($affiliateId, 7))->toHaveCount(7);
+        expect(count(DB::getQueryLog()))->toBe(1);
+
+        DB::flushQueryLog();
+        expect($dashboard->clicksTrend($affiliateId, 30))->toHaveCount(30);
+        expect(count(DB::getQueryLog()))->toBe(1);
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+});
+
+test('public merchant listing query count remains bounded with a larger catalog', function (): void {
+    $site = AffiliateSite::factory()->verified()->create();
+    $category = \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCategory::factory()->create();
+    $create = function () use ($site, $category): void {
+        $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+            'visibility' => 'public',
+            'category_id' => $category->getKey(),
+        ]);
+        \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative::factory()->forOffer($offer)->create([
+            'type' => 'banner',
+            'is_active' => true,
+        ]);
+    };
+    $create();
+    $marketplace = app(AffiliateMarketplaceService::class);
+    $read = function (int $expected) use ($marketplace, $site): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $page = $marketplace->paginatePublicOffersForSite($site);
+            expect($page->count())->toBe($expected);
+            foreach ($page as $offer) {
+                expect($offer->site->is($site))->toBeTrue()
+                    ->and($offer->category)->not->toBeNull()
+                    ->and($offer->creatives)->toHaveCount(1);
+                $offer->creatives->first()->getAssetUrl();
+            }
+            return count(DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+    };
+    $marketplace->paginatePublicOffersForSite($site);
+    $singleQueries = $read(1);
+    foreach (range(1, 28) as $index) {
+        $create();
+    }
+
+    expect($read(24))->toBe($singleQueries)
+        ->and($singleQueries)->toBeLessThanOrEqual(7);
 });
