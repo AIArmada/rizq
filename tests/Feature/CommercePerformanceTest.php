@@ -1,0 +1,137 @@
+<?php
+
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\Links\Models\LinkClick;
+use App\Livewire\MerchantProfilePage;
+use App\Models\User;
+use App\Services\AffiliateDashboardService;
+use App\Services\AffiliateMarketplaceService;
+use App\Services\AffiliateMerchantService;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+uses(TestCase::class, RefreshDatabase::class);
+
+test('commerce provisions its dependency tables without a duplicate host migration', function (): void {
+    foreach (['activity_log', 'tags', 'taggables', 'audits', 'media'] as $table) {
+        expect(Schema::hasTable($table))->toBeTrue();
+    }
+});
+
+test('merchant profile paginates offers without fetching the global catalog', function (): void {
+    $user = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $other = AffiliateSite::factory()->verified()->create();
+
+    foreach (range(1, 25) as $index) {
+        AffiliateOffer::factory()->published()->forSite($site)->create([
+            'name' => sprintf('Paginated offer %02d', $index),
+            'visibility' => 'public',
+            'is_featured' => false,
+            'rate_base_bp' => $index * 10,
+        ]);
+    }
+
+    AffiliateOffer::factory()->published()->forSite($other)->create([
+        'name' => 'Unrelated merchant offer',
+        'is_featured' => true,
+    ]);
+
+    $marketplace = app(AffiliateMarketplaceService::class);
+    $first = $marketplace->paginatePublicOffersForSite($site);
+
+    expect($first->total())->toBe(25)
+        ->and($first->count())->toBe(24)
+        ->and($first->items()[0]->name)->toBe('Paginated offer 25')
+        ->and($marketplace->publicOffers(null, 3)->count())->toBe(3);
+
+    Livewire::actingAs($user)->test(MerchantProfilePage::class, ['site' => (string) $site->getKey()])
+        ->assertSee('Paginated offer 25')
+        ->assertDontSee('Paginated offer 01')
+        ->assertDontSee('Unrelated merchant offer')
+        ->call('setPage', 2)
+        ->assertSee('Paginated offer 01')
+        ->assertDontSee('Unrelated merchant offer');
+});
+
+test('default link lookup selects the earliest link per offer and never another creator link', function (): void {
+    $creator = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+        'visibility' => 'public', 'requires_approval' => false,
+    ]);
+    $action = app(CreateOfferLink::class);
+    $first = $action->execute((string) $offer->getKey(), (string) $creator->getKey());
+    $second = $action->execute((string) $offer->getKey(), (string) $creator->getKey());
+    $first->forceFill(['created_at' => now()->subDays(2)])->save();
+    $second->forceFill(['created_at' => now()->subDay()])->save();
+    $action->execute((string) $offer->getKey(), (string) $other->getKey());
+
+    $marketplace = app(AffiliateMarketplaceService::class);
+    expect($marketplace->defaultLinkUrls((string) $creator->getKey(), [(string) $offer->getKey()]))
+        ->toBe([(string) $offer->getKey() => $marketplace->offerTrackingUrl($first)]);
+});
+
+test('click trend excludes bots other creators and clicks outside the window', function (): void {
+    $this->travelTo(now()->startOfDay()->addHours(12));
+    $creator = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+        'visibility' => 'public', 'requires_approval' => false,
+    ]);
+    $action = app(CreateOfferLink::class);
+    $own = $action->execute((string) $offer->getKey(), (string) $creator->getKey());
+    $foreign = $action->execute((string) $offer->getKey(), (string) $other->getKey());
+
+    $click = function (AffiliateOfferLink $link, $at, bool $bot = false): void {
+        LinkClick::query()->create([
+            'link_id' => $link->link_id,
+            'subject_type' => $link->getMorphClass(),
+            'subject_id' => $link->getKey(),
+            'occurred_at' => $at,
+            'is_bot' => $bot,
+        ]);
+    };
+
+    $click($own, now()->subDay());
+    $click($own, now()->startOfDay());
+    $click($own, now(), true);
+    $click($foreign, now());
+    $click($own, now()->subDays(7));
+    $click($own, now()->addDay());
+
+    $trend = app(AffiliateDashboardService::class)->clicksTrend((string) $creator->getKey());
+
+    expect(array_column($trend, 'value'))->toBe([0, 0, 0, 0, 0, 1, 1]);
+});
+
+test('merchant offer details paginate pending applications and preserve ownership', function (): void {
+    $merchant = User::factory()->create();
+    $intruder = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->forOwner($merchant)->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create();
+
+    AffiliateOfferApplication::factory()->forOffer($offer)->pending()->count(25)->create();
+    AffiliateOfferApplication::factory()->forOffer($offer)->approved()->count(3)->create();
+
+    $service = app(AffiliateMerchantService::class);
+    $details = $service->offerDetailsFor($merchant, (string) $offer->getKey());
+
+    expect($details['offer']->is($offer))->toBeTrue()
+        ->and($details['stats']['applications'])->toBe(28)
+        ->and($details['stats']['pending_applications'])->toBe(25)
+        ->and($details['applications']->total())->toBe(25)
+        ->and($details['applications']->count())->toBe(24);
+
+    expect(fn () => $service->offerDetailsFor($intruder, (string) $offer->getKey()))
+        ->toThrow(HttpException::class);
+});

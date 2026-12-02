@@ -19,14 +19,15 @@ The project is intended to run through Laravel Herd at:
 http://rizq.test
 ```
 
-After cloning or linking the directory:
+Clone Rizq alongside Commerce (`../commerce`) and check out the Commerce commit pinned by `.github/workflows/commerce-integration.yml`. Install the committed dependency lockfile:
 
 ```bash
-composer install
 cp .env.example .env
+composer install
 php artisan key:generate
-php artisan migrate:fresh --seed --force
-npm install
+php artisan migrate
+php artisan db:seed
+npm ci
 npm run build
 ```
 
@@ -76,4 +77,7 @@ Test-only pieces (safe to remove):
   sync (see `AppServiceProvider`).
 - `AFFILIATE_NETWORK_POSTBACKS_ENABLED=true` exposes the package merchant
   postback endpoint (`POST /api/affiliate-network/conversions`); merchants
-  authenticate with their site catalog token.
+  authenticate with their site catalog token. Conversion requests include `network_clicked_at` (ISO 8601) and `engine_touch_at` (ISO 8601 or explicit null) for Commerce last-touch attribution.
+- Tracking destinations must belong to the verified merchant domain.
+
+Commerce provisions dependency tables; Rizq does not duplicate these migrations. CI verifies a fresh SQLite schema using `composer install`. Existing deployments need a separate schema assessment before any migration.

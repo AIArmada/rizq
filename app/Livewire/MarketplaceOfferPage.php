@@ -12,6 +12,7 @@ use Livewire\Component;
 
 final class MarketplaceOfferPage extends Component
 {
+    #[\Livewire\Attributes\Locked]
     public string $offerId = '';
 
     #[Url(as: 'invite', except: '')]
