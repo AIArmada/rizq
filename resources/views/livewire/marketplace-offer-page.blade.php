@@ -23,9 +23,9 @@
             <p class="mt-3 text-xs text-[#668575">{{ $offer->cookie_days }} day tracking · {{ ($offer->network_fee_bp ?? config('affiliate-network.fees.default_bp', 0)) / 100 }}% fee on commission · {{ $offer->requires_approval ? 'Application review required' : 'Instant approval' }}</p>
             <div class="mt-6 flex flex-wrap items-center gap-2">
                 <a href="{{ $offer->landing_url }}" target="_blank" rel="noreferrer" class="outline-button">Preview landing page ↗</a>
-                @if($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved)
+                @if($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved)
                     <a href="#link-studio" class="lime-button">Create your link <span>→</span></a>
-                @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Pending)
+                @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending)
                     <span class="rounded-full bg-[#f1f5ed] px-4 py-2.5 text-xs font-bold text-[#5c7a6c]">Pending review</span>
                 @elseif($applicationStatus !== null)
                     <span class="rounded-full bg-[#f1f5ed] px-4 py-2.5 text-xs font-bold text-[#5c7a6c]">{{ $applicationStatus->label() }}</span>
@@ -54,24 +54,25 @@
                 <article wire:key="creative-{{ $creative->id }}" class="program-card">
                     @php($assetUrl = $creative->getAssetUrl())
                     <div class="flex items-start justify-between gap-3">
-                        <div><h3 class="font-bold">{{ $creative->name }}</h3><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $creative->type }}</p></div>
+                        <div><h3 class="font-bold">{{ $creative->name }}</h3><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $creative->type->label() }}</p></div>
                     </div>
-                    @if(in_array($creative->type, ['banner', 'image'], true) && $assetUrl)
+                    @if(in_array($creative->type->value, ['banner', 'image'], true) && $assetUrl)
                         <img src="{{ $assetUrl }}" alt="{{ $creative->name }}" class="mt-4 w-full rounded-xl border border-[#dbe6dc] object-cover" loading="lazy">
                         <p class="mt-2 text-xs text-[#668575]">@if($creative->width && $creative->height){{ $creative->width }} × {{ $creative->height }} · @endif<a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">Open full size ↗</a></p>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($assetUrl))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy image URL</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
-                    @elseif(in_array($creative->type, ['text', 'email'], true) && $creative->description)
+                    @elseif(in_array($creative->type->value, ['text', 'email'], true) && $creative->description)
                         <p class="mt-4 rounded-xl bg-[#f1f5ed] p-4 text-sm leading-6 text-[#3c5a4d]">{{ $creative->description }}</p>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($creative->description))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy text</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
-                    @elseif($creative->type === 'html' && $creative->html_code)
+                    @elseif($creative->type->value === 'html' && $creative->html_code)
                         <pre class="mt-4 overflow-x-auto rounded-xl bg-[#082d25] p-4 font-mono text-xs leading-5 text-[#d9efe0]">{{ $creative->html_code }}</pre>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($creative->html_code))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy HTML</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
                     @elseif($assetUrl)
-                        <div class="mt-4"><a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">@if($creative->type === 'video')Open video @elseif($creative->type === 'document')Open document @elseOpen asset @endif↗</a></div>
+                        <div class="mt-4"><a href="{{ $assetUrl }}" target="_blank" rel="noreferrer" class="font-bold text-[#315f43]">@if($creative->type->value === 'video')Open video @elseif($creative->type->value === 'document')Open document @elseOpen asset @endif↗</a></div>
                         <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($assetUrl))" x-on:click="copy" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]"><span x-show="!copied">Copy URL</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
                     @endif
-                    @if($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved && $links->isNotEmpty())
-                        @php($embedCode = $creative->getEmbedCode($links->first()->display_url))
+                    @if($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved && $links->isNotEmpty())
+                        <button type="button" wire:click="createCreativeLink('{{ $creative->id }}')" wire:loading.attr="disabled" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-xs font-bold text-[#315f43]">Generate creative embed</button>
+                        @php($embedCode = $creativeEmbeds[$creative->id] ?? null)
                         @if($embedCode)
                             <div class="mt-3 flex flex-wrap gap-2"><button type="button" x-data="copyButton(@js($embedCode))" x-on:click="copy" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]"><span x-show="!copied">Copy embed code</span><span x-cloak x-show="copied">Copied ✓</span></button></div>
                         @endif
@@ -86,7 +87,7 @@
     <section id="link-studio" class="panel-card mt-12 max-w-3xl scroll-mt-24">
         <p class="eyebrow">Link studio</p>
         <h2 class="mt-3 font-display text-3xl leading-none tracking-[-0.05em]">Your tracking links</h2>
-        @if($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Approved)
+        @if($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved)
             <p class="mt-2 text-sm text-[#5c7a6c]">Mint a tracked deep link for this offer. Every click and conversion flows back to your dashboard.</p>
             <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <div><label class="field-label" for="linkCampaign">Campaign sub ID</label><input id="linkCampaign" type="text" wire:model.blur="linkCampaign" class="form-input" placeholder="my-first-campaign"></div>
@@ -131,7 +132,7 @@
                     <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-7 text-center text-sm text-[#5c7a6c]">No links yet — create your first one above.</div>
                 @endforelse
             </div>
-        @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Enums\ApplicationStatus::Pending)
+        @elseif($applicationStatus === \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending)
             <p class="mt-3 text-sm text-[#5c7a6c]">Your application is under review. The link studio unlocks once the merchant approves you.</p>
         @else
             <p class="mt-3 text-sm text-[#5c7a6c]">Apply to this offer to unlock the link studio and start earning.</p>

@@ -3,7 +3,7 @@
     <section class="mt-3 max-w-2xl">
         <p class="eyebrow">Merchant offer · {{ $offer->status->value }}</p>
         <h1 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">{{ $offer->name }}</h1>
-        @if($offer->isActive() && $offer->visibility === \AIArmada\AffiliateNetwork\Enums\OfferVisibility::Public && \AIArmada\AffiliateNetwork\Models\AffiliateSite::isVerifiedKey($offer->site_id))
+        @if($offer->isActive() && $offer->visibility === \AIArmada\AffiliateNetwork\Data\OfferVisibility::Public && $offer->site?->isVerified())
             <p class="mt-3 text-sm"><a href="{{ route('marketplace.offers.show', $offer->id) }}" class="font-bold text-[#315f43] hover:underline">View public offer ↗</a></p>
         @endif
     </section>

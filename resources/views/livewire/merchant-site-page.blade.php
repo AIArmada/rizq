@@ -4,7 +4,7 @@
         <p class="eyebrow">{{ $site->domain }}</p>
         <h1 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">{{ $site->name }}</h1>
         <p class="mt-3 text-sm">
-            <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $site->isVerified() ? 'bg-[#e5f5c8] text-[#315f43]' : ($site->isPending() ? 'bg-[#fdf3d7] text-[#8a6d1a]' : 'bg-[#fbe4e4] text-[#8a2a2a]') }}">{{ $site->status }}</span>
+            <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $site->isVerified() ? 'bg-[#e5f5c8] text-[#315f43]' : ($site->isPending() ? 'bg-[#fdf3d7] text-[#8a6d1a]' : 'bg-[#fbe4e4] text-[#8a2a2a]') }}">{{ $site->status->label() }}</span>
         </p>
         @if($site->isVerified())
             <p class="mt-3 text-sm"><a href="{{ route('merchants.show', $site->id) }}" class="font-bold text-[#315f43] hover:underline">View public profile ↗</a></p>
@@ -15,7 +15,7 @@
     @if($error)<div class="notice-error mt-5" role="alert"><span>!</span>{{ $error }}</div>@endif
 
     @if(!$site->isVerified())
-        <div class="panel-card mt-6 text-sm text-[#5c7a6c]">This site is <strong>{{ $site->status }}</strong>. Offers, links, and postbacks stay disabled until the network team approves it.</div>
+        <div class="panel-card mt-6 text-sm text-[#5c7a6c]">This site is <strong>{{ $site->status->label() }}</strong>. Offers, links, and postbacks stay disabled until the network team approves it.</div>
     @endif
 
     <section class="panel-card mt-6 max-w-2xl">
