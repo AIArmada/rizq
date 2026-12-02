@@ -6,6 +6,7 @@ use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
@@ -168,6 +169,7 @@ test('creator postback page shows delivery logs and deletes only owned endpoints
     $other = User::factory()->create();
     $offer = powerOffer(AffiliateSite::factory()->verified()->create(), ['name' => 'Postback Scope Offer']);
 
+    AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)->approved()->create();
     $endpoint = CreatorPostbackEndpoint::factory()->forAffiliateId((string) $creator->id)->create([
         'offer_id' => $offer->getKey(),
     ]);
@@ -239,4 +241,25 @@ test('approved private offers unlock link studio through an application', functi
     $link = $marketplace->createOfferLink((string) $creator->id, (string) $offer->getKey());
 
     expect((string) $link->offer_id)->toBe((string) $offer->getKey());
+});
+
+test('creator postback offer scope requires an approved application', function (): void {
+    $creator = User::factory()->create();
+    $offer = powerOffer(AffiliateSite::factory()->verified()->create(), ['name' => 'Private postback offer']);
+    $data = [
+        'offer_id' => (string) $offer->getKey(),
+        'url_template' => 'https://hooks.test/rizq?leg={leg_id}',
+        'http_method' => 'POST',
+        'events' => [PostbackEventType::ConversionRecorded->value],
+    ];
+
+    $dashboard = app(AffiliateDashboardService::class);
+    expect(fn () => $dashboard->createPostbackEndpoint((string) $creator->id, $data))
+        ->toThrow(HttpException::class);
+    expect(CreatorPostbackEndpoint::query()->count())->toBe(0);
+
+    AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)->approved()->create();
+
+    $endpoint = $dashboard->createPostbackEndpoint((string) $creator->id, $data);
+    expect($endpoint->offer_id)->toBe($offer->getKey());
 });

@@ -11,6 +11,7 @@ use Throwable;
 
 final class OfferInvitationPage extends Component
 {
+    #[\Livewire\Attributes\Locked]
     public string $token = '';
 
     public ?string $message = null;

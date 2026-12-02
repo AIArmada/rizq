@@ -32,3 +32,15 @@ test('database seeder runs cleanly and idempotently end to end', function (): vo
         ->and(NetworkConversionLeg::query()->count())->toBe($legs)
         ->and(AffiliateOfferLink::query()->count())->toBe($links);
 });
+
+test('demo seeding is rejected in production before creating accounts', function (): void {
+    $previous = app()->environment();
+    app()->instance('env', 'production');
+
+    try {
+        expect(fn () => (new DatabaseSeeder)->run())->toThrow(RuntimeException::class, 'Demo accounts are only available');
+        expect(User::query()->count())->toBe(0);
+    } finally {
+        app()->instance('env', $previous);
+    }
+});

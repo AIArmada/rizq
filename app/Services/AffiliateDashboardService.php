@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Data\LegStatus;
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
+use Illuminate\Pagination\LengthAwarePaginator;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
@@ -142,15 +146,13 @@ final class AffiliateDashboardService
             ->get();
     }
 
-    /**
-     * @return Collection<int, CreatorPostbackEndpoint>
-     */
-    public function postbackEndpoints(string $affiliateId): Collection
+    public function paginatePostbackEndpoints(string $affiliateId): LengthAwarePaginator
     {
         return CreatorPostbackEndpoint::query()
             ->where('affiliate_id', $affiliateId)
             ->latest()
-            ->get();
+            ->orderBy('id')
+            ->paginate(24);
     }
 
     /**
@@ -159,7 +161,7 @@ final class AffiliateDashboardService
      * @param  Collection<int, CreatorPostbackEndpoint>  $endpoints
      * @return array<string, AffiliateOffer>
      */
-    public function postbackEndpointOffers(Collection $endpoints): array
+    public function postbackEndpointOffers(string $affiliateId, Collection $endpoints): array
     {
         $offerIds = $endpoints->pluck('offer_id')->filter()->unique()->values();
 
@@ -170,6 +172,7 @@ final class AffiliateDashboardService
         return AffiliateOffer::query()
             ->withoutOwnerScope()
             ->whereIn('id', $offerIds->all())
+            ->whereIn('id', $this->approvedOfferIdsQuery($affiliateId))
             ->get()
             ->keyBy(fn (AffiliateOffer $offer): string => (string) $offer->getKey())
             ->all();
@@ -182,16 +185,12 @@ final class AffiliateDashboardService
     {
         $endpointIds = CreatorPostbackEndpoint::query()
             ->where('affiliate_id', $affiliateId)
-            ->pluck('id');
-
-        if ($endpointIds->isEmpty()) {
-            return collect();
-        }
+            ->select('id');
 
         return CreatorPostbackDelivery::query()
-            ->whereIn('endpoint_id', $endpointIds->all())
-            ->with('endpoint')
+            ->whereIn('endpoint_id', $endpointIds)
             ->latest()
+            ->orderBy('id')
             ->limit($limit)
             ->get();
     }
@@ -201,6 +200,10 @@ final class AffiliateDashboardService
      */
     public function createPostbackEndpoint(string $affiliateId, array $data): CreatorPostbackEndpoint
     {
+        $offerId = $data['offer_id'] ?? null;
+
+        abort_if($offerId !== null && (! is_string($offerId) || ! app(EnrollmentApi::class)->isApprovedForOfferUnscoped($offerId, $affiliateId)), 422, 'Choose an offer you are approved to promote.');
+
         return $this->configureCreatorPostback->execute($affiliateId, $data);
     }
 
@@ -212,6 +215,21 @@ final class AffiliateDashboardService
         abort_unless((string) $endpoint->affiliate_id === $affiliateId, 403, 'Unauthorized postback endpoint.');
 
         $this->deleteCreatorPostback->execute($endpointId);
+    }
+
+    public function approvedPostbackOffers(string $affiliateId): Collection
+    {
+        return AffiliateOffer::query()->withoutOwnerScope()
+            ->whereIn('id', $this->approvedOfferIdsQuery($affiliateId))
+            ->orderBy('name')->orderBy('id')->get(['id', 'name']);
+    }
+
+    private function approvedOfferIdsQuery(string $affiliateId): \Illuminate\Database\Eloquent\Builder
+    {
+        return AffiliateOfferApplication::query()->withoutOwnerScope()
+            ->where('affiliate_id', $affiliateId)
+            ->where('status', ApplicationStatus::Approved)
+            ->select('offer_id');
     }
 
     /** @param array<string, int> $amounts */

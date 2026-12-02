@@ -19,7 +19,7 @@ use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
@@ -28,6 +28,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Demo accounts are only available in local and testing environments.');
+        }
+
         if (config('demo.cellmaxx_token')) {
             $this->call(CellmaxxNetworkSeeder::class);
 
@@ -38,7 +42,7 @@ class DatabaseSeeder extends Seeder
             ['email' => 'admin@rizq.test'],
             [
                 'name' => 'Rizq Operator',
-                'password' => Hash::make((string) config('demo.password')),
+                'password' => (string) config('demo.password'),
                 'email_verified_at' => CarbonImmutable::now(),
                 'is_admin' => true,
             ],
@@ -46,15 +50,15 @@ class DatabaseSeeder extends Seeder
 
         $nadiya = User::query()->updateOrCreate(
             ['email' => 'nadiya@rizq.test'],
-            ['name' => 'Nadiya Rahman', 'password' => Hash::make('password'), 'email_verified_at' => CarbonImmutable::now()],
+            ['name' => 'Nadiya Rahman', 'password' => (string) config('demo.password'), 'email_verified_at' => CarbonImmutable::now()],
         );
         $farid = User::query()->updateOrCreate(
             ['email' => 'farid@rizq.test'],
-            ['name' => 'Farid Iskandar', 'password' => Hash::make('password'), 'email_verified_at' => CarbonImmutable::now()],
+            ['name' => 'Farid Iskandar', 'password' => (string) config('demo.password'), 'email_verified_at' => CarbonImmutable::now()],
         );
         $sara = User::query()->updateOrCreate(
             ['email' => 'sara@rizq.test'],
-            ['name' => 'Sara Lim', 'password' => Hash::make('password'), 'email_verified_at' => CarbonImmutable::now()],
+            ['name' => 'Sara Lim', 'password' => (string) config('demo.password'), 'email_verified_at' => CarbonImmutable::now()],
         );
 
         $site = AffiliateSite::query()->updateOrCreate(
@@ -131,6 +135,6 @@ class DatabaseSeeder extends Seeder
             $reconcile->execute((string) $offer->getKey(), true);
         }
 
-        $this->command?->info('Rizq demo data ready. Admin: admin@rizq.test / '.config('demo.password'));
+        $this->command?->info('Rizq demo data ready.');
     }
 }
