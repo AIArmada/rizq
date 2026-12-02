@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use AIArmada\AffiliateNetwork\Data\PostbackEventType;
 use App\Services\AffiliateDashboardService;
 use Illuminate\Support\Facades\Auth;
@@ -89,7 +90,7 @@ final class CreatorPostbacksPage extends Component
             $this->events = [];
             $this->message = 'Postback endpoint saved. New conversion events will be delivered to it.';
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -104,7 +105,7 @@ final class CreatorPostbacksPage extends Component
         } catch (HttpException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 

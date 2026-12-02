@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
@@ -58,7 +59,7 @@ final class MarketplaceOfferPage extends Component
             $this->message = $application->isApproved() ? 'Offer approved. It is ready for a deep link.' : 'Application sent for review.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -87,7 +88,7 @@ final class MarketplaceOfferPage extends Component
             $this->message = 'Deep link created. Copy it into your next post.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 

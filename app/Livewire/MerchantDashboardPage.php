@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
@@ -40,7 +41,7 @@ final class MerchantDashboardPage extends Component
             $this->message = "Site '{$site->domain}' registered. It stays invisible until the network team approves it.";
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 

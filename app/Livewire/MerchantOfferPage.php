@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
 use Carbon\CarbonImmutable;
@@ -182,7 +183,7 @@ final class MerchantOfferPage extends Component
                 : 'Auto-approve enabled: new applications are approved instantly.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -204,7 +205,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Offer controls and caps saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -229,7 +230,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Draft updated.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -257,7 +258,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Invitation created.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -268,7 +269,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Invitation revoked.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -292,7 +293,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Custom deal saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -303,7 +304,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Custom deal revoked.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -334,7 +335,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Promo coupon assigned.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -345,7 +346,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Promo coupon revoked.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -358,7 +359,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Application approved. The affiliate can now build tracking links.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -372,7 +373,7 @@ final class MerchantOfferPage extends Component
             $this->message = 'Application rejected.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 

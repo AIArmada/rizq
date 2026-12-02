@@ -33,8 +33,9 @@ final class LandingPage extends Component
 
     public function estimatedEarnings(): string
     {
-        $minor = $this->monthlyReferrals * $this->averageOrderValue * 100 * 0.1;
+        $referrals = max(5, min(100, $this->monthlyReferrals));
+        $value = max(25, min(2000, $this->averageOrderValue));
 
-        return 'RM '.number_format($minor / 100, 0);
+        return 'RM '.number_format($referrals * $value * 0.1, 0);
     }
 }

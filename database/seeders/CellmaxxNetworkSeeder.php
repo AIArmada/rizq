@@ -8,12 +8,15 @@ use AIArmada\AffiliateNetwork\Data\CreativeType;
 use AIArmada\AffiliateNetwork\Data\OfferStatus;
 use AIArmada\AffiliateNetwork\Data\SiteStatus;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\PublishOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\UpdateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\CreateCreative;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\SyncSiteOffers;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Sites\Actions\RegisterSite;
+use AIArmada\AffiliateNetwork\Features\Sites\Actions\UpdateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -42,43 +45,44 @@ final class CellmaxxNetworkSeeder extends Seeder
         ]);
 
         $baseUrl = rtrim((string) config('demo.cellmaxx_url'), '/');
-        $site = AffiliateSite::query()->firstOrCreate(['domain' => 'cellmaxx.test'], [
+        $site = AffiliateSite::query()->where('domain', 'cellmaxx.test')->first();
+        $site ??= app(RegisterSite::class)->execute($merchant, [
             'name' => 'CellMaxx',
-            'owner_type' => $merchant->getMorphClass(),
-            'owner_id' => $merchant->getKey(),
+            'domain' => 'cellmaxx.test',
             'description' => 'The reference merchant for the Rizq creator network.',
+        ]);
+        $site = OwnerContext::withOwner($merchant, fn () => app(UpdateSite::class)->execute($site, [
+            'name' => 'CellMaxx',
+            'domain' => 'cellmaxx.test',
             'status' => SiteStatus::Verified,
             'verification_method' => 'file',
-            'verified_at' => CarbonImmutable::now(),
-        ]);
-        $site->update([
             'catalog_url' => $baseUrl.'/api/affiliates',
-            'catalog_token_encrypted' => encrypt($token),
-        ]);
-        $site->refresh();
+            'catalog_token' => $token,
+        ]));
 
-        $result = app(SyncSiteOffers::class)->execute($site->toRecord());
+        $result = OwnerContext::withOwner($merchant, fn () => app(SyncSiteOffers::class)->execute($site->toRecord()));
 
         if ($result['failed'] > 0 || $result['programs'] === 0) {
             throw new RuntimeException('CellMaxx catalog sync failed. Check merchant HTTPS, credentials, and the active program.');
         }
 
         $offer = $site->offers()->where('subject_key', 'CELLMAXX-5G-PRO')->firstOrFail();
-        $offer->update([
+        $offer = app(UpdateOffer::class)->execute($offer, [
             'requires_approval' => false,
             'is_featured' => true,
             'description' => 'Share the CellMaxx 5G Signal Booster Pro. Earn 15% on each RM 899 demo order, with a 30 day tracking window.',
             'terms' => 'Demo program. No real charges or payouts. Share accurate product information and disclose your affiliate relationship.',
             'network_fee_bp' => 200,
-        ]);
+        ], fromCatalogSync: true);
         app(PublishOffer::class)->execute($offer);
 
-        $banner = AffiliateOfferCreative::query()->firstOrCreate([
-            'offer_id' => $offer->getKey(), 'name' => 'CellMaxx product image',
-        ], [
-            'type' => CreativeType::Banner,
-            'is_active' => true,
-        ]);
+        $banner = $offer->creatives()->where('name', 'CellMaxx product image')->first()
+            ?? app(CreateCreative::class)->execute($offer, [
+                'name' => 'CellMaxx product image',
+                'type' => CreativeType::Banner,
+                'is_active' => true,
+                'sort_order' => 0,
+            ]);
 
         if ($banner->getFirstMedia('creative_asset') === null) {
             $banner->addMedia(public_path('images/cellmaxx-booster.png'))

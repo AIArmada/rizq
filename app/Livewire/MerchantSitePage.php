@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
@@ -92,7 +93,7 @@ final class MerchantSitePage extends Component
             $this->message = "Domain verified via {$this->verificationMethod}. Offers and tracking are now unlocked.";
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -110,7 +111,7 @@ final class MerchantSitePage extends Component
             $this->message = 'Integration settings saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -122,7 +123,7 @@ final class MerchantSitePage extends Component
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->rotatedToken = null;
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -141,7 +142,7 @@ final class MerchantSitePage extends Component
             $this->message = 'Settlement and budget settings saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -176,7 +177,7 @@ final class MerchantSitePage extends Component
             $this->message = "Offer '{$offer->name}' submitted as a draft for network review.";
             $this->error = null;
         } catch (\Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 

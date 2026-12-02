@@ -69,7 +69,9 @@ final class AffiliateMarketplaceService
 
     public function publicOffers(?string $search, int $limit): Collection
     {
-        return $this->orderedPublicOffers($search)->limit($limit)->get();
+        return $this->publicOfferQuery($search)
+            ->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->orderBy('id')
+            ->limit(max(1, min(24, $limit)))->get();
     }
 
     private function orderedPublicOffers(?string $search = null): Builder
@@ -98,7 +100,6 @@ final class AffiliateMarketplaceService
             ->withoutOwnerScope()
             ->whereIn('id', $ids)
             ->with(['site', 'category', 'creatives.media'])
-            ->withCount('applications')
             ->get()
             ->keyBy(static fn (AffiliateOffer $offer): string => (string) $offer->getKey());
 
@@ -289,9 +290,6 @@ final class AffiliateMarketplaceService
         abort(404);
     }
 
-    /**
-     * @return Collection<int, AffiliateSite>
-     */
     public function paginatePublicSites(?string $search = null): LengthAwarePaginator
     {
         return AffiliateSite::query()
@@ -322,24 +320,9 @@ final class AffiliateMarketplaceService
             ->firstOrFail();
     }
 
-    /**
-     * @return Collection<int, AffiliateOffer>
-     */
     public function paginatePublicOffersForSite(AffiliateSite $site): LengthAwarePaginator
     {
         return $this->orderedPublicOffers()->where('site_id', $site->getKey())->paginate(24);
-    }
-
-    public function publicOffer(string $offerId): AffiliateOffer
-    {
-        return AffiliateOffer::query()
-            ->withoutOwnerScope()
-            ->whereKey($offerId)
-            ->where('status', OfferStatus::Published)
-            ->where('visibility', OfferVisibility::Public)
-            ->whereSiteVerified()
-            ->with(['site', 'category', 'creatives.media'])
-            ->firstOrFail();
     }
 
     /**
@@ -445,7 +428,7 @@ final class AffiliateMarketplaceService
     public function createOfferLink(string $affiliateId, string $offerId, ?string $subId = null, ?string $customParameters = null, ?string $linkStyle = null, ?string $linkLabel = null, ?string $subId2 = null, ?string $subId3 = null): AffiliateOfferLink
     {
         $offer = $this->accessibleOffer($offerId, $affiliateId);
-        abort_unless($this->enrollment->isApprovedForOffer((string) $offer->getKey(), $affiliateId), 403, 'Apply and get approved before creating a link.');
+        abort_unless($this->enrollment->isApprovedForOfferUnscoped((string) $offer->getKey(), $affiliateId), 403, 'Apply and get approved before creating a link.');
 
         $options = [
             'sub_id' => $subId,

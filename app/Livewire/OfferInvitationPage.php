@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
@@ -33,7 +34,7 @@ final class OfferInvitationPage extends Component
 
             $this->redirectRoute('marketplace.offers.show', ['offer' => $application->offer_id]);
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 

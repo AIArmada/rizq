@@ -35,7 +35,11 @@ final class RegisterPage extends Component
         $validated = $this->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['required', 'email', 'max:255', Rule::unique(User::class, 'email')],
-            'password' => ['required', 'string', 'min:8', 'max:72', 'same:password_confirmation'],
+            'password' => ['required', 'string', 'min:8', 'max:72', 'same:password_confirmation', static function (string $attribute, mixed $value, \Closure $fail): void {
+                if (is_string($value) && strlen($value) > 72) {
+                    $fail('The password must not exceed 72 bytes.');
+                }
+            }],
             'password_confirmation' => ['required', 'string', 'max:72'],
         ]);
 

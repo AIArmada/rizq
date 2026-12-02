@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\ActionFailure;
 use AIArmada\CommerceSupport\Support\PublicHandle;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
@@ -57,7 +58,7 @@ final class AffiliateDashboardPage extends Component
                 ? 'Approved. You can generate your offer link now.'
                 : 'Application sent. We will notify you when the merchant reviews it.';
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
@@ -70,7 +71,7 @@ final class AffiliateDashboardPage extends Component
             $this->createdLink = $marketplace->offerTrackingUrl($link);
             $this->message = 'Deep link created. Copy it into your next post.';
         } catch (Throwable $exception) {
-            $this->error = $exception->getMessage();
+            $this->error = ActionFailure::message($exception);
         }
     }
 
