@@ -2,6 +2,9 @@ name: Commerce integration
 
 on:
   pull_request:
+  push:
+    branches:
+      - refactor/commerce-alignment-performance
   workflow_dispatch:
 
 permissions:
@@ -15,23 +18,25 @@ jobs:
   integration:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           path: rizq
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: AIArmada/commerce
           ref: 419e9ea8f2a46865ccb99893a342e8646359ab5b
           path: commerce
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
           extensions: intl, mbstring, pdo_sqlite, gd, zip, bcmath
           tools: composer:v2
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: rizq/package-lock.json
       - name: Resolve current Commerce dependencies
@@ -39,7 +44,7 @@ jobs:
         run: |
           cp .env.example .env
           composer update --with-all-dependencies --no-interaction --prefer-dist --no-scripts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: resolved-composer-lock
           path: rizq/composer.lock
@@ -51,6 +56,11 @@ jobs:
           php artisan key:generate
           npm ci
           npm run build
+      - name: Verify fresh schema
+        working-directory: rizq
+        run: |
+          touch database/database.sqlite
+          php artisan migrate:fresh --force
       - name: Run test suite
         working-directory: rizq
         run: php artisan test

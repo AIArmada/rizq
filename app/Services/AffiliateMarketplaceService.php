@@ -41,9 +41,15 @@ final class AffiliateMarketplaceService
     /**
      * @return Collection<int, AffiliateOffer>
      */
-    public function publicOffers(?string $search = null): Collection
+    public function publicOffers(?string $search = null, ?int $limit = null): Collection
     {
-        return $this->publicOfferQuery($search)->with(['site', 'category', 'creatives.media'])->withCount('applications')->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->get();
+        return $this->publicOfferQuery($search)
+            ->with(['site', 'category', 'creatives.media'])
+            ->orderByDesc('is_featured')
+            ->orderByDesc('rate_base_bp')
+            ->orderBy('id')
+            ->when($limit !== null, fn (Builder $query) => $query->limit($limit))
+            ->get();
     }
 
     public function publicOfferQuery(?string $search = null): Builder
@@ -53,8 +59,8 @@ final class AffiliateMarketplaceService
             ->where('status', OfferStatus::Published)
             ->where('visibility', OfferVisibility::Public)
             ->whereSiteVerified()
-            ->when($search, fn ($query, string $value) => $query->where(function ($inner) use ($value): void {
-                $pattern = LikeSearch::contains($value);
+            ->when($search !== null && $search !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
+                $pattern = LikeSearch::contains($search);
                 LikeSearch::whereLike($inner, 'name', $pattern);
                 LikeSearch::orWhereLike($inner, 'description', $pattern);
             }));
@@ -116,9 +122,9 @@ final class AffiliateMarketplaceService
         return $this->publicOfferQuery()
             ->where('site_id', $site->getKey())
             ->with(['site', 'category', 'creatives.media'])
-            ->withCount('applications')
             ->orderByDesc('is_featured')
             ->orderByDesc('rate_base_bp')
+            ->orderBy('id')
             ->get();
     }
 
@@ -162,6 +168,7 @@ final class AffiliateMarketplaceService
                 $existing = AffiliateOfferLink::query()->withoutOwnerScope()
                     ->where('affiliate_id', $affiliateId)
                     ->where('offer_id', $offerId)
+                    ->whereNotNull('link_id')
                     ->orderBy('created_at')
                     ->orderBy('id')
                     ->first();
@@ -187,7 +194,20 @@ final class AffiliateMarketplaceService
 
         $urls = [];
 
-        foreach (AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->whereIn('offer_id', $ids)->with('link')->orderBy('created_at')->orderBy('id')->get()->unique('offer_id') as $link) {
+        $ranked = AffiliateOfferLink::query()
+            ->where('affiliate_id', $affiliateId)
+            ->whereIn('offer_id', $ids)
+            ->whereNotNull('link_id')
+            ->select('id')
+            ->selectRaw('row_number() over (partition by offer_id order by created_at, id) as link_rank')
+            ->toBase();
+
+        $firstIds = $ranked->getConnection()->query()
+            ->fromSub($ranked, 'ranked_links')
+            ->where('link_rank', 1)
+            ->select('id');
+
+        foreach (AffiliateOfferLink::query()->whereIn('id', $firstIds)->with('link')->get() as $link) {
             $urls[(string) $link->offer_id] = $this->offerTrackingUrl($link);
         }
 

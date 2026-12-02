@@ -116,8 +116,6 @@ final class MerchantOfferPage extends Component
         $merchants = app(AffiliateMerchantService::class);
         $offer = $merchants->offerFor(Auth::user(), $this->offerId);
 
-        $offer->load('site');
-
         return view('livewire.merchant-offer-page', [
             'offer' => $offer,
             'stats' => $merchants->offerStats(Auth::user(), $offer),

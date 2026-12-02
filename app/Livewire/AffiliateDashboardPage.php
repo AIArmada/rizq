@@ -82,6 +82,8 @@ final class AffiliateDashboardPage extends Component
 
         $trendDays = in_array($this->trendDays, [7, 30], true) ? $this->trendDays : 7;
 
+        $offers = $marketplace->publicOffers($this->offerSearch, 3);
+
         return view('livewire.affiliate-dashboard-page', [
             'affiliateId' => $affiliateId,
             'currentHandle' => $marketplace->affiliateHandle($affiliateId),
@@ -89,7 +91,7 @@ final class AffiliateDashboardPage extends Component
             'trend' => $dashboard->clicksTrend($affiliateId, $trendDays),
             'trendDays' => $trendDays,
             'links' => $dashboard->links($affiliateId),
-            'offers' => $offers = $marketplace->publicOffers($this->offerSearch),
+            'offers' => $offers,
             'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
             'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
             'conversions' => $dashboard->conversions($affiliateId),

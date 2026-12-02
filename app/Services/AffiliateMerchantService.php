@@ -95,7 +95,8 @@ final class AffiliateMerchantService
 
             abort_unless($offer instanceof AffiliateOffer, 404);
 
-            $this->siteFor($user, (string) $offer->site_id);
+            $site = $this->siteFor($user, (string) $offer->site_id);
+            $offer->setRelation('site', $site);
 
             return $offer;
         });
