@@ -1,0 +1,56 @@
+name: Commerce integration
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commerce-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: rizq
+      - uses: actions/checkout@v4
+        with:
+          repository: AIArmada/commerce
+          ref: 419e9ea8f2a46865ccb99893a342e8646359ab5b
+          path: commerce
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: intl, mbstring, pdo_sqlite, gd, zip, bcmath
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: rizq/package-lock.json
+      - name: Resolve current Commerce dependencies
+        working-directory: rizq
+        run: |
+          cp .env.example .env
+          composer update --with-all-dependencies --no-interaction --prefer-dist --no-scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resolved-composer-lock
+          path: rizq/composer.lock
+          if-no-files-found: error
+      - name: Initialize application
+        working-directory: rizq
+        run: |
+          composer dump-autoload
+          php artisan key:generate
+          npm ci
+          npm run build
+      - name: Run test suite
+        working-directory: rizq
+        run: php artisan test
