@@ -83,6 +83,7 @@ test('a CellMaxx order credits the creator once and remains reconciled after dup
         ->assertJsonPath('conversion.feeMinor', 270)->assertJsonPath('conversion.payoutMinor', 13215);
     $this->postJson('/api/affiliate-network/conversions', $payload, ['Authorization' => 'Bearer test-merchant-token'])
         ->assertOk()->assertJsonPath('duplicate', true);
+    expect($link->refresh()->conversions)->toBe(1);
 
     expect(app(CreatorBalancesQuery::class)->for((string) $creator->id)['MYR']->payableMinor)->toBe(13215);
 
@@ -99,7 +100,6 @@ test('a CellMaxx order credits the creator once and remains reconciled after dup
     unset($missingTouch['network_clicked_at'], $missingTouch['engine_touch_at']);
     $this->postJson('/api/affiliate-network/conversions', $missingTouch, ['Authorization' => 'Bearer test-merchant-token'])
         ->assertUnprocessable()->assertJsonValidationErrors(['network_clicked_at', 'engine_touch_at']);
-    expect($link->refresh()->conversions)->toBe(1);
     expect((string) $link->affiliate_id)->toBe((string) $creator->getKey());
     $this->actingAs($creator)->get('/affiliate')->assertSee('RM 132.15');
 });
