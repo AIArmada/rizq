@@ -205,7 +205,7 @@ test('conversion receipts link to live offers', function (): void {
 
 test('link studio bakes utm tags into the tracking link', function (): void {
     $user = User::factory()->create();
-    $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
@@ -229,7 +229,7 @@ test('link studio bakes utm tags into the tracking link', function (): void {
 
 test('tracking links forward incoming utm tags to the merchant', function (): void {
     $user = User::factory()->create();
-    $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
     $marketplace = app(AffiliateMarketplaceService::class);
     $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
     $link = $marketplace->createOfferLink((string) $user->getKey(), (string) $offer->getKey());
@@ -242,7 +242,7 @@ test('tracking links forward incoming utm tags to the merchant', function (): vo
 
 test('tracking links forward custom utm tags to the merchant', function (): void {
     $user = User::factory()->create();
-    $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
     $marketplace = app(AffiliateMarketplaceService::class);
     $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
     $link = $marketplace->createOfferLink((string) $user->getKey(), (string) $offer->getKey());
@@ -255,7 +255,7 @@ test('tracking links forward custom utm tags to the merchant', function (): void
 
 test('baked utm tags win over incoming ones', function (): void {
     $user = User::factory()->create();
-    $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
     $marketplace = app(AffiliateMarketplaceService::class);
     $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
     $link = $marketplace->createOfferLink(
@@ -273,7 +273,7 @@ test('baked utm tags win over incoming ones', function (): void {
 
 test('link studio mints branded links with the chosen handle and label', function (): void {
     $user = User::factory()->create(['handle' => 'saifreviews']);
-    $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])

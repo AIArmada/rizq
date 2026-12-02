@@ -6,6 +6,7 @@ namespace App\Livewire;
 
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -13,6 +14,7 @@ final class MerchantProfilePage extends Component
 {
     use WithPagination;
 
+    #[Locked]
     public string $siteId = '';
 
     public ?string $message = null;

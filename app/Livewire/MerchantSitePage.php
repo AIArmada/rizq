@@ -6,10 +6,12 @@ namespace App\Livewire;
 
 use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 final class MerchantSitePage extends Component
 {
+    #[Locked]
     public string $siteId = '';
 
     public string $catalog_url = '';

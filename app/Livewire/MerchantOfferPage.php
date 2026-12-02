@@ -7,10 +7,12 @@ namespace App\Livewire;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 final class MerchantOfferPage extends Component
 {
+    #[Locked]
     public string $offerId = '';
 
     public bool $requires_approval = true;
