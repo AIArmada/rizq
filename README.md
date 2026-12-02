@@ -4,9 +4,9 @@ Rizq is a creator-first affiliate network for turning trusted recommendations in
 
 ## Stack
 
-- Laravel 13 and PHP 8.5+
+- Laravel 13.40+ and PHP 8.5+
 - Livewire 4 with Tailwind CSS 4 and Vite
-- Filament 5 admin panel
+- Filament 5.11.1+ admin panel
 - AIArmada `affiliate-network` on `dev-main` (standalone marketplace; no engine install)
 - AIArmada Filament adapter plus Commerce Support and Links
 - Pest 5, Laravel Pint, and Laravel Boost
@@ -31,7 +31,7 @@ npm ci
 npm run build
 ```
 
-The seed creates demo accounts, one verified merchant, three marketplace offers, tracked links, and posted conversion legs.
+The local/testing-only seed creates demo accounts, one verified merchant, three marketplace offers, tracked links, and posted conversion legs.
 
 Demo access:
 
@@ -73,7 +73,7 @@ the `cellmaxx` merchant store.
 Test-only pieces (safe to remove):
 
 - `RIZQ_ALLOW_TEST_DOMAINS=true` enables the package's
-  `PublicHttpUrlGuard::allowHostsForTesting(['.test'])` seam for catalog
+  `PublicHttpUrlGuard::allowHostsForTesting(['cellmaxx.test'])` seam for catalog
   sync (see `AppServiceProvider`).
 - `AFFILIATE_NETWORK_POSTBACKS_ENABLED=true` exposes the package merchant
   postback endpoint (`POST /api/affiliate-network/conversions`); merchants

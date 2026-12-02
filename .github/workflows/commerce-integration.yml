@@ -16,6 +16,7 @@ concurrency:
 jobs:
   integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -44,6 +45,7 @@ jobs:
           cp .env.example .env
           composer validate --no-check-publish
           composer install --no-interaction --prefer-dist --no-scripts
+          composer check-platform-reqs
       - name: Initialize application
         working-directory: rizq
         run: |
