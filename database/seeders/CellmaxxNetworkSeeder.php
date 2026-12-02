@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use AIArmada\AffiliateNetwork\Data\CreativeType;
 use AIArmada\AffiliateNetwork\Data\OfferStatus;
 use AIArmada\AffiliateNetwork\Data\SiteStatus;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\ArchiveOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\PublishOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\UpdateOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\CreateCreative;
@@ -45,7 +46,12 @@ final class CellmaxxNetworkSeeder extends Seeder
         ]);
 
         $baseUrl = rtrim((string) config('demo.cellmaxx_url'), '/');
-        $site = AffiliateSite::query()->where('domain', 'cellmaxx.test')->first();
+        $site = AffiliateSite::query()->withoutOwnerScope()->where('domain', 'cellmaxx.test')->first();
+
+        if ($site instanceof AffiliateSite && ($site->owner_type !== $merchant->getMorphClass() || (string) $site->owner_id !== (string) $merchant->getKey())) {
+            throw new RuntimeException('The reference merchant domain is already owned by another account.');
+        }
+
         $site ??= app(RegisterSite::class)->execute($merchant, [
             'name' => 'CellMaxx',
             'domain' => 'cellmaxx.test',
@@ -90,8 +96,11 @@ final class CellmaxxNetworkSeeder extends Seeder
                 ->toMediaCollection('creative_asset');
         }
 
-        AffiliateOffer::query()->whereIn('slug', ['notion-for-builders', 'loom-for-remote-teams', 'wise-business'])
-            ->update(['status' => OfferStatus::Archived]);
+        AffiliateOffer::query()
+            ->whereHas('site', fn ($query) => $query->where('domain', 'rakan.tools')->whereNull('owner_type')->whereNull('owner_id'))
+            ->whereIn('slug', ['notion-for-builders', 'loom-for-remote-teams', 'wise-business'])
+            ->where('status', '!=', OfferStatus::Archived)
+            ->eachById(fn (AffiliateOffer $demoOffer) => app(ArchiveOffer::class)->execute($demoOffer));
 
         $this->command?->info('CellMaxx catalog connected. Creator: '.$creator->email.'; merchant: '.$merchant->email.'; operator: '.$operator->email.'.');
     }

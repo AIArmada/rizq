@@ -42,6 +42,12 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
+        $existingSite = AffiliateSite::query()->withoutOwnerScope()->where('domain', 'rakan.tools')->first();
+
+        if ($existingSite instanceof AffiliateSite && ($existingSite->owner_type !== null || $existingSite->owner_id !== null)) {
+            throw new RuntimeException('The demo merchant domain is already owned by another account.');
+        }
+
         $admin = User::query()->updateOrCreate(
             ['email' => 'admin@rizq.test'],
             [
@@ -72,7 +78,6 @@ class DatabaseSeeder extends Seeder
             'status' => SiteStatus::Verified,
             'verification_method' => 'dns',
         ];
-        $existingSite = AffiliateSite::query()->where('domain', $siteData['domain'])->first();
         $site = $existingSite instanceof AffiliateSite
             ? app(UpdateSite::class)->execute($existingSite, $siteData)
             : app(CreateSite::class)->execute($siteData)->refresh();

@@ -77,6 +77,7 @@
                 <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-6 text-sm text-[#5c7a6c]">No promo codes assigned yet. Merchants can hand you exclusive codes for your audience.</div>
             @endforelse
         </div>
+        <div class="mt-4">{{ $coupons->links() }}</div>
     </div>
     <div class="panel-card">
         <p class="eyebrow">Custom deals</p>
@@ -95,6 +96,7 @@
                 <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-6 text-sm text-[#5c7a6c]">No bespoke deals yet. A merchant can offer you a higher rate when your traffic performs.</div>
             @endforelse
         </div>
+        <div class="mt-4">{{ $deals->links() }}</div>
     </div>
 </section>
 </div>

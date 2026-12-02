@@ -11,10 +11,13 @@ use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Throwable;
 
 final class AffiliateDashboardPage extends Component
 {
+    use WithPagination;
+
     public string $offerSearch = '';
 
     public string $linkCampaign = '';
@@ -94,8 +97,8 @@ final class AffiliateDashboardPage extends Component
             'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
             'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
             'conversions' => $dashboard->conversions($affiliateId),
-            'coupons' => $dashboard->coupons($affiliateId),
-            'deals' => $dashboard->deals($affiliateId),
+            'coupons' => $dashboard->paginateCoupons($affiliateId),
+            'deals' => $dashboard->paginateDeals($affiliateId),
         ])->layout('layouts.app');
     }
 

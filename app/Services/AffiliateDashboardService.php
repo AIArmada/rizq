@@ -102,10 +102,7 @@ final class AffiliateDashboardService
             ->with('offer')->latest()->limit(20)->get();
     }
 
-    /**
-     * @return Collection<int, AffiliateOfferCoupon>
-     */
-    public function coupons(string $affiliateId): Collection
+    public function paginateCoupons(string $affiliateId): LengthAwarePaginator
     {
         $now = CarbonImmutable::now();
 
@@ -119,15 +116,12 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer')
-            ->latest()
-            ->get();
+            ->with('offer:id,name')
+            ->latest()->orderBy('id')
+            ->paginate(12, pageName: 'couponsPage');
     }
 
-    /**
-     * @return Collection<int, AffiliateOfferDeal>
-     */
-    public function deals(string $affiliateId): Collection
+    public function paginateDeals(string $affiliateId): LengthAwarePaginator
     {
         $now = CarbonImmutable::now();
 
@@ -141,9 +135,9 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer')
-            ->latest()
-            ->get();
+            ->with('offer:id,name')
+            ->latest()->orderBy('id')
+            ->paginate(12, pageName: 'dealsPage');
     }
 
     public function paginatePostbackEndpoints(string $affiliateId): LengthAwarePaginator

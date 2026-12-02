@@ -15,6 +15,7 @@ use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackEndpoint;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\CreatorPostbacksPage;
 use App\Livewire\MarketplaceOfferPage;
 use App\Models\User;
@@ -262,4 +263,35 @@ test('creator postback offer scope requires an approved application', function (
 
     $endpoint = $dashboard->createPostbackEndpoint((string) $creator->id, $data);
     expect($endpoint->offer_id)->toBe($offer->getKey());
+});
+
+test('creator perks paginate independently and never expose another creator records', function (): void {
+    $creator = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+
+    foreach (range(1, 13) as $index) {
+        $offer = powerOffer($site, ['name' => sprintf('Perk offer %02d', $index)]);
+        AffiliateOfferCoupon::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)
+            ->withCode(sprintf('PERK%02d', $index))->create(['created_at' => now()->addSeconds($index)]);
+        AffiliateOfferDeal::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)
+            ->percentage(1000 + $index)->create(['created_at' => now()->addSeconds($index)]);
+    }
+
+    $foreign = powerOffer($site, ['name' => 'Foreign perk']);
+    AffiliateOfferCoupon::factory()->forOffer($foreign)->forAffiliateId((string) $other->id)->withCode('FOREIGNPERK')->create();
+    AffiliateOfferDeal::factory()->forOffer($foreign)->forAffiliateId((string) $other->id)->percentage(9000)->create();
+
+    $service = app(AffiliateDashboardService::class);
+    expect($service->paginateCoupons((string) $creator->id)->total())->toBe(13)
+        ->and($service->paginateDeals((string) $creator->id)->total())->toBe(13);
+
+    Livewire::actingAs($creator)->test(AffiliateDashboardPage::class)
+        ->assertSee('PERK13')->assertDontSee('PERK01')->assertDontSee('FOREIGNPERK')
+        ->call('setPage', 2, 'couponsPage')
+        ->assertSee('PERK01')->assertDontSee('PERK13')
+        ->assertSee('10.13%')->assertDontSee('10.01%')
+        ->call('setPage', 2, 'dealsPage')
+        ->assertSee('10.01%')->assertDontSee('10.13%')
+        ->assertSee('PERK01')->assertDontSee('FOREIGNPERK')->assertDontSee('90.00%');
 });
