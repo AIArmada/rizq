@@ -15,6 +15,7 @@ use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Data\SiteStatus;
 use AIArmada\CommerceSupport\Support\LikeSearch;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,6 +35,7 @@ final class AffiliateMarketplaceService
     public function __construct(
         private readonly ApplyToOffer $applyToOffer,
         private readonly CreateOfferLink $links,
+        private readonly EnrollmentApi $enrollment,
     ) {}
 
     /**
@@ -122,12 +124,7 @@ final class AffiliateMarketplaceService
 
     public function publicOffer(string $offerId): AffiliateOffer
     {
-        return AffiliateOffer::query()
-            ->withoutOwnerScope()
-            ->whereKey($offerId)
-            ->where('status', OfferStatus::Published)
-            ->where('visibility', OfferVisibility::Public)
-            ->whereSiteVerified()
+        return $this->publicOfferQuery()->whereKey($offerId)
             ->with(['site', 'category', 'creatives.media'])
             ->firstOrFail();
     }
@@ -144,12 +141,7 @@ final class AffiliateMarketplaceService
             return [];
         }
 
-        return AffiliateOfferApplication::query()
-            ->where('affiliate_id', $affiliateId)
-            ->whereIn('offer_id', $ids)
-            ->get(['offer_id', 'status'])
-            ->mapWithKeys(fn (AffiliateOfferApplication $application): array => [$application->offer_id => $application->status])
-            ->all();
+        return array_filter($this->enrollment->applicationStatusMap($affiliateId, $ids));
     }
 
     public function applyToOffer(string $affiliateId, string $offerId, ?string $reason = null): AffiliateOfferApplication
@@ -227,13 +219,7 @@ final class AffiliateMarketplaceService
     public function createOfferLink(string $affiliateId, string $offerId, ?string $subId = null, ?string $customParameters = null, ?string $linkStyle = null, ?string $linkLabel = null): AffiliateOfferLink
     {
         $offer = $this->resolveOffer($offerId);
-        $application = AffiliateOfferApplication::query()
-            ->where('affiliate_id', $affiliateId)
-            ->where('offer_id', $offer->getKey())
-            ->where('status', ApplicationStatus::Approved)
-            ->first();
-
-        abort_unless($application instanceof AffiliateOfferApplication, 403, 'Apply and get approved before creating a link.');
+        abort_unless($this->enrollment->isApprovedForOffer((string) $offer->getKey(), $affiliateId), 403, 'Apply and get approved before creating a link.');
 
         $options = [
             'sub_id' => $subId,
@@ -274,7 +260,7 @@ final class AffiliateMarketplaceService
         $offer = $this->resolveOffer($offerId);
 
         abort_unless(AffiliateOfferCreative::query()->withoutOwnerScope()->whereKey($creativeId)->where('offer_id', $offer->getKey())->where('is_active', true)->exists(), 404);
-        abort_unless(AffiliateOfferApplication::query()->withoutOwnerScope()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->where('status', ApplicationStatus::Approved)->exists(), 403);
+        abort_unless($this->enrollment->isApprovedForOfferUnscoped((string) $offer->getKey(), $affiliateId), 403);
 
         $link = app(CreateCreativeLink::class)->execute($creativeId, $affiliateId);
 
@@ -288,12 +274,7 @@ final class AffiliateMarketplaceService
 
     private function resolveOffer(string $offerId): AffiliateOffer
     {
-        return AffiliateOffer::query()
-            ->withoutOwnerScope()
-            ->whereKey($offerId)
-            ->where('status', OfferStatus::Published)
-            ->where('visibility', OfferVisibility::Public)
-            ->whereSiteVerified()
+        return $this->publicOfferQuery()->whereKey($offerId)
             ->firstOrFail();
     }
 }

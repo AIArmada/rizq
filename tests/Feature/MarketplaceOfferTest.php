@@ -114,7 +114,7 @@ test('gallery renders mirrored and new creative types with embed codes', functio
 
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false]);
-    AffiliateOfferCreative::factory()->forOffer($offer)->create([
+    $mirrored = AffiliateOfferCreative::factory()->forOffer($offer)->create([
         'type' => 'banner', 'name' => 'Mirrored banner', 'external_creative_id' => 'm-1',
         'source_asset_url' => 'https://cdn.example.com/m.png', 'is_active' => true,
     ]);
@@ -137,6 +137,8 @@ test('gallery renders mirrored and new creative types with embed codes', functio
         ->assertSee('Spec sheet')
         ->assertSee('Open document')
         ->call('applyToOffer', (string) $offer->getKey())
+        ->assertSee('Generate creative embed')
+        ->call('createCreativeLink', (string) $mirrored->getKey())
         ->assertSee('Copy embed code');
 });
 
