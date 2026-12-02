@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use AIArmada\AffiliateNetwork\Enums\LegStatus;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
-use AIArmada\AffiliateNetwork\Models\NetworkConversionLeg;
-use AIArmada\AffiliateNetwork\Services\CreatorBalances;
-use AIArmada\AffiliateNetwork\Services\OfferLinkService;
+use AIArmada\AffiliateNetwork\Data\LegStatus;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
+use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorBalancesQuery;
 use AIArmada\Links\Models\LinkClick;
 use Illuminate\Support\Collection;
 
@@ -26,7 +25,7 @@ final class AffiliateDashboardService
 
         $clicks = (int) ($totals->clicks ?? 0);
         $conversions = (int) ($totals->conversions ?? 0);
-        $earnings = app(CreatorBalances::class)->for($affiliateId);
+        $earnings = array_map(static fn ($balance): int => $balance->payableMinor + $balance->paidMinor, app(CreatorBalancesQuery::class)->for($affiliateId));
         $revenue = NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)->where('status', LegStatus::Posted)
             ->selectRaw('revenue_currency, coalesce(sum(revenue_minor), 0) as total')->groupBy('revenue_currency')
             ->pluck('total', 'revenue_currency')->map(fn ($minor): int => (int) $minor)->all();
@@ -68,14 +67,14 @@ final class AffiliateDashboardService
     {
         return AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
-            ->with('offer')
+            ->with(['offer', 'link'])
             ->latest()
             ->limit($limit)
             ->get()
             ->map(function (AffiliateOfferLink $link): AffiliateOfferLink {
                 $link->setAttribute('link_kind', 'offer');
                 $link->setAttribute('display_name', $link->offer?->name ?? 'Marketplace offer');
-                $link->setAttribute('display_url', app(OfferLinkService::class)->generateTrackingUrl($link));
+                $link->setAttribute('display_url', $link->link->cloakedUrl());
 
                 return $link;
             })
@@ -90,14 +89,14 @@ final class AffiliateDashboardService
         return AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
             ->where('offer_id', $offerId)
-            ->with('offer')
+            ->with(['offer', 'link'])
             ->latest()
             ->limit($limit)
             ->get()
             ->map(function (AffiliateOfferLink $link): AffiliateOfferLink {
                 $link->setAttribute('link_kind', 'offer');
                 $link->setAttribute('display_name', $link->offer?->name ?? 'Marketplace offer');
-                $link->setAttribute('display_url', app(OfferLinkService::class)->generateTrackingUrl($link));
+                $link->setAttribute('display_url', $link->link->cloakedUrl());
 
                 return $link;
             })
@@ -111,8 +110,7 @@ final class AffiliateDashboardService
     {
         $linkIds = AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
-            ->pluck('id')
-            ->all();
+            ->select('id');
 
         $start = now()->subDays($days - 1)->startOfDay();
 
@@ -121,9 +119,10 @@ final class AffiliateDashboardService
             ->whereIn('subject_id', $linkIds)
             ->where('is_bot', false)
             ->where('occurred_at', '>=', $start)
-            ->get()
-            ->groupBy(fn (LinkClick $click): string => $click->occurred_at?->format('Y-m-d') ?? now()->format('Y-m-d'))
-            ->map(fn (Collection $day): int => $day->count());
+            ->select('occurred_at')
+            ->toBase()
+            ->cursor()
+            ->countBy(fn (object $click): string => \Illuminate\Support\Carbon::parse($click->occurred_at)->format('Y-m-d'));
 
         return collect(range(0, $days - 1))
             ->map(function (int $offset) use ($start, $totals): array {

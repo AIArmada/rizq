@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use AIArmada\AffiliateNetwork\Enums\OfferStatus;
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\OfferImportService;
+use AIArmada\AffiliateNetwork\Data\OfferStatus;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\SyncSiteOffers;
+use AIArmada\AffiliateNetwork\Data\SiteStatus;
+use AIArmada\AffiliateNetwork\Data\CreativeType;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use RuntimeException;
@@ -43,7 +45,7 @@ final class CellmaxxNetworkSeeder extends Seeder
             'owner_type' => $merchant->getMorphClass(),
             'owner_id' => $merchant->getKey(),
             'description' => 'The reference merchant for the Rizq creator network.',
-            'status' => AffiliateSite::STATUS_VERIFIED,
+            'status' => SiteStatus::Verified,
             'verification_method' => 'file',
             'verified_at' => now(),
         ]);
@@ -52,7 +54,7 @@ final class CellmaxxNetworkSeeder extends Seeder
             'catalog_token_encrypted' => encrypt($token),
         ]);
 
-        $result = app(OfferImportService::class)->syncAll($site);
+        $result = app(SyncSiteOffers::class)->syncAll($site->toRecord());
 
         if ($result['failed'] > 0 || $result['programs'] === 0) {
             throw new RuntimeException('CellMaxx catalog sync failed. Check merchant HTTPS, credentials, and the active program.');
@@ -70,7 +72,7 @@ final class CellmaxxNetworkSeeder extends Seeder
         $banner = AffiliateOfferCreative::query()->firstOrCreate([
             'offer_id' => $offer->getKey(), 'name' => 'CellMaxx product image',
         ], [
-            'type' => AffiliateOfferCreative::TYPE_BANNER,
+            'type' => CreativeType::Banner,
             'is_active' => true,
         ]);
 

@@ -6,15 +6,18 @@ namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
 use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
-use AIArmada\AffiliateNetwork\Enums\ApplicationStatus;
-use AIArmada\AffiliateNetwork\Enums\OfferStatus;
-use AIArmada\AffiliateNetwork\Enums\OfferVisibility;
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\OfferLinkService;
-use AIArmada\AffiliateNetwork\Services\OfferManagementService;
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Data\OfferStatus;
+use AIArmada\AffiliateNetwork\Data\OfferVisibility;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
+use AIArmada\AffiliateNetwork\Data\SiteStatus;
+use AIArmada\CommerceSupport\Support\LikeSearch;
+use Illuminate\Database\Eloquent\Builder;
 use AIArmada\CommerceSupport\Support\PublicHandle;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -23,8 +26,8 @@ use Illuminate\Support\Str;
 final class AffiliateMarketplaceService
 {
     public function __construct(
-        private readonly OfferManagementService $offers,
-        private readonly OfferLinkService $links,
+        private readonly ApplyToOffer $applyToOffer,
+        private readonly CreateOfferLink $links,
     ) {}
 
     /**
@@ -32,20 +35,21 @@ final class AffiliateMarketplaceService
      */
     public function publicOffers(?string $search = null): Collection
     {
+        return $this->publicOfferQuery($search)->with(['site', 'category', 'creatives'])->withCount('applications')->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->get();
+    }
+
+    public function publicOfferQuery(?string $search = null): Builder
+    {
         return AffiliateOffer::query()
             ->withoutOwnerScope()
             ->where('status', OfferStatus::Published)
             ->where('visibility', OfferVisibility::Public)
             ->whereSiteVerified()
             ->when($search, fn ($query, string $value) => $query->where(function ($inner) use ($value): void {
-                $inner->where('name', 'like', '%'.$value.'%')
-                    ->orWhere('description', 'like', '%'.$value.'%');
-            }))
-            ->with(['site', 'category', 'creatives'])
-            ->withCount('applications')
-            ->orderByDesc('is_featured')
-            ->orderByDesc('rate_base_bp')
-            ->get();
+                $pattern = LikeSearch::contains($value);
+                LikeSearch::whereLike($inner, 'name', $pattern);
+                LikeSearch::orWhereLike($inner, 'description', $pattern);
+            }));
     }
 
     /**
@@ -55,12 +59,13 @@ final class AffiliateMarketplaceService
     {
         return AffiliateSite::query()
             ->withoutOwnerScope()
-            ->where('status', AffiliateSite::STATUS_VERIFIED)
+            ->where('status', SiteStatus::Verified)
             ->whereNotNull('verified_at')
             ->when($search, fn ($query, string $value) => $query->where(function ($inner) use ($value): void {
-                $inner->where('name', 'like', '%'.$value.'%')
-                    ->orWhere('description', 'like', '%'.$value.'%')
-                    ->orWhere('domain', 'like', '%'.$value.'%');
+                $pattern = LikeSearch::contains($value);
+                LikeSearch::whereLike($inner, 'name', $pattern);
+                LikeSearch::orWhereLike($inner, 'description', $pattern);
+                LikeSearch::orWhereLike($inner, 'domain', $pattern);
             }))
             ->withCount(['offers' => fn ($query) => $query
                 ->where('status', OfferStatus::Published)
@@ -74,7 +79,7 @@ final class AffiliateMarketplaceService
         return AffiliateSite::query()
             ->withoutOwnerScope()
             ->whereKey($siteId)
-            ->where('status', AffiliateSite::STATUS_VERIFIED)
+            ->where('status', SiteStatus::Verified)
             ->whereNotNull('verified_at')
             ->with([
                 'publicContactMethods' => fn ($query) => $query->withoutOwnerScope(),
@@ -88,7 +93,13 @@ final class AffiliateMarketplaceService
      */
     public function publicOffersForSite(AffiliateSite $site): Collection
     {
-        return $this->publicOffers()->where('site_id', $site->getKey())->values();
+        return $this->publicOfferQuery()
+            ->where('site_id', $site->getKey())
+            ->with(['site', 'category', 'creatives'])
+            ->withCount('applications')
+            ->orderByDesc('is_featured')
+            ->orderByDesc('rate_base_bp')
+            ->get();
     }
 
     public function publicOffer(string $offerId): AffiliateOffer
@@ -127,7 +138,7 @@ final class AffiliateMarketplaceService
     {
         $offer = $this->resolveOffer($offerId);
 
-        return $this->offers->applyForOffer($offer, $affiliateId, $reason);
+        return $this->applyToOffer->execute((string) $offer->getKey(), $affiliateId, $reason);
     }
 
     public function ensureDefaultLink(string $affiliateId, string $offerId): AffiliateOfferLink
@@ -143,7 +154,7 @@ final class AffiliateMarketplaceService
             return $existing;
         }
 
-        return $this->links->createLink($this->resolveOffer($offerId), $affiliateId, [
+        return $this->links->execute((string) $this->resolveOffer($offerId)->getKey(), $affiliateId, [
             'metadata' => ['created_from' => 'auto_default'],
         ]);
     }
@@ -213,7 +224,7 @@ final class AffiliateMarketplaceService
             $options['link_style'] = $linkStyle;
         }
 
-        return $this->links->createLink($offer, $affiliateId, $options);
+        return $this->links->execute((string) $offer->getKey(), $affiliateId, $options);
     }
 
     /**
@@ -238,7 +249,7 @@ final class AffiliateMarketplaceService
 
     public function offerTrackingUrl(AffiliateOfferLink $link): string
     {
-        return $this->links->generateTrackingUrl($link);
+        return $link->link->cloakedUrl();
     }
 
     private function resolveOffer(string $offerId): AffiliateOffer

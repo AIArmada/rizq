@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use AIArmada\AffiliateNetwork\Actions\RegisterSite;
-use AIArmada\AffiliateNetwork\Actions\SubmitOffer;
-use AIArmada\AffiliateNetwork\Actions\UpdateOffer;
-use AIArmada\AffiliateNetwork\Enums\ApplicationStatus;
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\OfferManagementService;
+use AIArmada\AffiliateNetwork\Features\Sites\Actions\RegisterSite;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\SubmitOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\UpdateOffer;
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApproveApplication;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RejectApplication;
+use AIArmada\CommerceSupport\Support\OwnerScopeConfigFactory;
 use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Models\User;
 use Closure;
@@ -32,7 +34,8 @@ final class AffiliateMerchantService
         private readonly RegisterSite $registerSite,
         private readonly SubmitOffer $submitOffer,
         private readonly UpdateOffer $updateOffer,
-        private readonly OfferManagementService $offers,
+        private readonly ApproveApplication $approveApplication,
+        private readonly RejectApplication $rejectApplication,
     ) {}
 
     /**
@@ -40,9 +43,11 @@ final class AffiliateMerchantService
      */
     public function sitesFor(User $user): Collection
     {
+        $config = OwnerScopeConfigFactory::forModelClass(AffiliateSite::class);
+
         return $this->asMerchant($user, fn (): Collection => AffiliateSite::query()
-            ->where('owner_type', $user->getMorphClass())
-            ->where('owner_id', $user->getKey())
+            ->where($config->ownerTypeColumn, $user->getMorphClass())
+            ->where($config->ownerIdColumn, $user->getKey())
             ->orderByDesc('created_at')
             ->get());
     }
@@ -72,6 +77,8 @@ final class AffiliateMerchantService
      */
     public function offersForSite(User $user, AffiliateSite $site): Collection
     {
+        abort_unless($this->owns($user, $site), 403);
+
         return $this->asMerchant($user, fn (): Collection => AffiliateOffer::query()
             ->where('site_id', $site->getKey())
             ->withCount(['applications', 'links'])
@@ -98,7 +105,7 @@ final class AffiliateMerchantService
     public function submitOffer(User $user, string $siteId, array $data): AffiliateOffer
     {
         return $this->asMerchant($user, fn (): AffiliateOffer => $this->submitOffer->execute(
-            $this->siteFor($user, $siteId),
+            $this->siteFor($user, $siteId)->toRecord(),
             $data
         ));
     }
@@ -159,8 +166,8 @@ final class AffiliateMerchantService
             }
 
             return $approve
-                ? $this->offers->approveApplication($application, $reviewedBy)
-                : $this->offers->rejectApplication($application, mb_trim((string) $reason), $reviewedBy);
+                ? $this->approveApplication->execute($application, $reviewedBy)
+                : $this->rejectApplication->execute($application, mb_trim((string) $reason), $reviewedBy);
         });
     }
 
@@ -169,21 +176,25 @@ final class AffiliateMerchantService
      */
     public function offerStats(User $user, AffiliateOffer $offer): array
     {
-        return $this->asMerchant($user, function () use ($offer): array {
+        return $this->asMerchant($user, function () use ($user, $offer): array {
+            $this->offerFor($user, (string) $offer->getKey());
+
             $totals = AffiliateOfferLink::query()
                 ->where('offer_id', $offer->getKey())
                 ->selectRaw('coalesce(sum(clicks), 0) as clicks, coalesce(sum(conversions), 0) as conversions, coalesce(sum(revenue), 0) as revenue_minor, count(*) as links')
                 ->first();
 
-            $applications = AffiliateOfferApplication::query()->where('offer_id', $offer->getKey());
+            $applications = AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())
+                ->selectRaw('count(*) as total, sum(case when status = ? then 1 else 0 end) as pending', [ApplicationStatus::Pending->value])
+                ->first();
 
             return [
                 'clicks' => (int) ($totals->clicks ?? 0),
                 'conversions' => (int) ($totals->conversions ?? 0),
                 'revenue_minor' => (int) ($totals->revenue_minor ?? 0),
                 'links' => (int) ($totals->links ?? 0),
-                'applications' => (clone $applications)->count(),
-                'pending_applications' => (clone $applications)->where('status', ApplicationStatus::Pending)->count(),
+                'applications' => (int) ($applications->total ?? 0),
+                'pending_applications' => (int) ($applications->pending ?? 0),
             ];
         });
     }
@@ -233,8 +244,10 @@ final class AffiliateMerchantService
 
     private function owns(User $user, AffiliateSite $site): bool
     {
-        return $site->owner_type === $user->getMorphClass()
-            && (string) $site->owner_id === (string) $user->getKey();
+        $config = OwnerScopeConfigFactory::forModelClass(AffiliateSite::class);
+
+        return $site->getAttribute($config->ownerTypeColumn) === $user->getMorphClass()
+            && (string) $site->getAttribute($config->ownerIdColumn) === (string) $user->getKey();
     }
 
     private function asMerchant(User $user, Closure $callback): mixed
