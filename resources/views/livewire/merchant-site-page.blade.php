@@ -149,10 +149,10 @@
                         <div><dt class="field-label">Commission</dt><dd class="font-bold">{{ $money->money((int) $statement->commission_minor, $statement->currency) }}</dd></div>
                         <div><dt class="field-label">Network fee</dt><dd class="font-bold">{{ $money->money((int) $statement->fee_minor, $statement->currency) }}</dd></div>
                         <div><dt class="field-label">Payout</dt><dd class="font-bold text-[#315f43]">{{ $money->money((int) $statement->payout_minor, $statement->currency) }}</dd></div>
-                        <div><dt class="field-label">Due</dt><dd class="font-bold">{{ $statement->due_at?->format('j M Y') ?? '—' }}</dd></div>
+                        <div><dt class="field-label">Due</dt><dd class="font-bold">{{ $statement->due_at?->setTimezone(config('app.display_timezone'))->format('j M Y') ?? '—' }}</dd></div>
                     </dl>
                     @if($statement->paid_at !== null)
-                        <p class="mt-3 text-[11px] font-bold text-[#315f43]">Paid {{ $statement->paid_at->format('j M Y') }}</p>
+                        <p class="mt-3 text-[11px] font-bold text-[#315f43]">Paid {{ $statement->paid_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>
                     @endif
                 </article>
             @empty

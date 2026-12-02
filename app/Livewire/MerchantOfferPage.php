@@ -356,7 +356,7 @@ final class MerchantOfferPage extends Component
             $endsAt = null;
 
             if ($this->coupon_ends_at !== '') {
-                $endsAt = CarbonImmutable::parse($this->coupon_ends_at);
+                $endsAt = CarbonImmutable::parse($this->coupon_ends_at, config('app.display_timezone'))->utc();
             }
 
             $merchants->assignCoupon(
@@ -471,11 +471,11 @@ final class MerchantOfferPage extends Component
             }
 
             if (($promotion['starts_at'] ?? '') !== '') {
-                $entry['starts_at'] = CarbonImmutable::parse((string) $promotion['starts_at'])->toIso8601String();
+                $entry['starts_at'] = CarbonImmutable::parse((string) $promotion['starts_at'], config('app.display_timezone'))->utc()->toIso8601String();
             }
 
             if (($promotion['ends_at'] ?? '') !== '') {
-                $entry['ends_at'] = CarbonImmutable::parse((string) $promotion['ends_at'])->toIso8601String();
+                $entry['ends_at'] = CarbonImmutable::parse((string) $promotion['ends_at'], config('app.display_timezone'))->utc()->toIso8601String();
             }
 
             $promotions[] = $entry;
@@ -600,7 +600,7 @@ final class MerchantOfferPage extends Component
         }
 
         try {
-            return CarbonImmutable::parse($value)->format('Y-m-d\TH:i');
+            return CarbonImmutable::parse($value)->setTimezone(config('app.display_timezone'))->format('Y-m-d\TH:i');
         } catch (\Throwable) {
             return '';
         }

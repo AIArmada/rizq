@@ -279,13 +279,13 @@ final class AffiliateDashboardService
     public function clicksTrend(string $affiliateId, int $days = 7): array
     {
         $days = max(1, min(30, $days));
-        $start = now()->subDays($days - 1)->startOfDay();
+        $start = CarbonImmutable::now(config('app.display_timezone'))->subDays($days - 1)->startOfDay();
         $linkIds = AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)
             ->whereNotNull('link_id')->select('link_id');
         $query = LinkClick::query()->whereIn('link_id', $linkIds)
             ->where('is_bot', false)
-            ->where('occurred_at', '>=', $start)
-            ->where('occurred_at', '<', $start->copy()->addDays($days))
+            ->where('occurred_at', '>=', $start->utc())
+            ->where('occurred_at', '<', $start->addDays($days)->utc())
             ->toBase();
 
         $dates = [];
@@ -295,7 +295,7 @@ final class AffiliateDashboardService
             $dates[] = $date;
             $query->selectRaw(
                 'sum(case when occurred_at >= ? and occurred_at < ? then 1 else 0 end) as day_'.$offset,
-                [$date, $date->copy()->addDay()],
+                [$date->utc(), $date->addDay()->utc()],
             );
         }
 

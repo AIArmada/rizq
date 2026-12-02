@@ -51,7 +51,7 @@
             <div>
                 <p class="eyebrow text-[#52764e]">Active promotion</p>
                 <p class="mt-2 text-sm font-bold text-[#315f43]">{{ $promotion['name'] ?? $promotion['label'] ?? $promotion['title'] ?? 'Bonus earning window' }}</p>
-                @if(isset($promotion['ends_at']))<p class="mt-1 text-[11px] text-[#52764e]">Runs until {{ \Carbon\CarbonImmutable::parse($promotion['ends_at'])->format('j M Y') }}</p>@endif
+                @if(isset($promotion['ends_at']))<p class="mt-1 text-[11px] text-[#52764e]">Runs until {{ \Carbon\CarbonImmutable::parse($promotion['ends_at'])->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
             </div>
             <span class="rate-pill shrink-0">@if(isset($promotion['override_rate_bp'])){{ number_format(((int) $promotion['override_rate_bp']) / 100, 2) }}% override @elseif(isset($promotion['bonus_rate_bp']))+{{ number_format(((int) $promotion['bonus_rate_bp']) / 100, 2) }}% bonus @elseif(isset($promotion['bonus_fixed_minor']))+{{ app(\App\Services\AffiliateDashboardService::class)->money((int) $promotion['bonus_fixed_minor'], $offer->currency ?? 'MYR') }} bonus @elseif(isset($promotion['multiplier'])){{ number_format((float) $promotion['multiplier'], 2) }}× multiplier @else Limited-time bonus @endif</span>
         </section>

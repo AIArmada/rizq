@@ -351,8 +351,8 @@ describe('draft power settings feed the package evaluators', function (): void {
                 'name' => 'Launch bonus',
                 'bonus_rate_bp' => '500',
                 'bonus_fixed_minor' => '',
-                'starts_at' => '',
-                'ends_at' => '',
+                'starts_at' => '2026-12-03T08:30',
+                'ends_at' => '2026-12-04T18:00',
             ]])
             ->set('eventRates', [
                 ['event_type' => 'purchase', 'rate_base_bp' => '', 'rate_fixed_minor' => '1500'],
@@ -375,6 +375,8 @@ describe('draft power settings feed the package evaluators', function (): void {
             ->and($offer->active_promotions)->toHaveCount(1)
             ->and($offer->active_promotions[0]['name'])->toBe('Launch bonus')
             ->and($offer->active_promotions[0]['bonus_rate_bp'])->toBe(500)
+            ->and($offer->active_promotions[0]['starts_at'])->toBe('2026-12-03T00:30:00+00:00')
+            ->and($offer->active_promotions[0]['ends_at'])->toBe('2026-12-04T10:00:00+00:00')
             ->and($offer->event_rates)->toMatchArray([
                 'purchase' => ['rate_fixed_minor' => 1500],
                 'subscription' => ['rate_base_bp' => 800],

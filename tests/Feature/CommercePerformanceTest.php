@@ -173,3 +173,23 @@ test('fresh offer timestamps are immediately active across database engines', fu
 
     expect($offer->fresh()->toRecord()->isActiveAt(\Carbon\CarbonImmutable::now()))->toBeTrue();
 });
+
+test('click trend groups clicks by the configured local day rather than UTC midnight', function (): void {
+    config(['app.display_timezone' => 'Asia/Kuala_Lumpur']);
+    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-03 12:00:00', 'UTC'));
+    $creator = User::factory()->create();
+    $offer = AffiliateOffer::factory()->published()->forSite(AffiliateSite::factory()->verified()->create())->create(['requires_approval' => false]);
+    $link = app(\AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $creator->getKey());
+
+    foreach (['2026-12-02 15:59:59', '2026-12-02 16:00:00'] as $time) {
+        LinkClick::query()->create([
+            'link_id' => $link->link_id,
+            'subject_type' => $link->getMorphClass(),
+            'subject_id' => $link->getKey(),
+            'occurred_at' => \Carbon\CarbonImmutable::parse($time, 'UTC'),
+            'is_bot' => false,
+        ]);
+    }
+
+    expect(array_column(app(AffiliateDashboardService::class)->clicksTrend((string) $creator->getKey(), 2), 'value'))->toBe([1, 1]);
+});

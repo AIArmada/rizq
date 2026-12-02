@@ -259,7 +259,7 @@
                                 $affiliate = $affiliates[(string) $coupon->affiliate_id] ?? null;
                             @endphp
                             <p class="mt-1 text-xs text-[#5c7a6c]">{{ $affiliate?->name ?? 'Affiliate' }} · {{ $affiliate?->email }}</p>
-                            @if($coupon->ends_at !== null)<p class="mt-1 text-[11px] text-[#668575]">Ends {{ $coupon->ends_at->format('j M Y') }}</p>@endif
+                            @if($coupon->ends_at !== null)<p class="mt-1 text-[11px] text-[#668575]">Ends {{ $coupon->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
                         </div>
                         <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $coupon->is_active ? 'bg-[#e5f5c8] text-[#315f43]' : 'bg-[#f1f5ed] text-[#5c7a6c]' }}">{{ $coupon->is_active ? 'active' : 'revoked' }}</span>
                     </div>
