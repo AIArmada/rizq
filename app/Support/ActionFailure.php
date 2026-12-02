@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use RuntimeException;
@@ -15,6 +16,10 @@ final class ActionFailure
     {
         if ($exception instanceof ValidationException) {
             return $exception->validator->errors()->first() ?: 'Please check the submitted values.';
+        }
+
+        if ($exception instanceof AuthorizationException) {
+            return $exception->getMessage() ?: 'This action is unauthorized.';
         }
 
         if ($exception instanceof HttpExceptionInterface && $exception->getStatusCode() >= 400 && $exception->getStatusCode() < 500) {
