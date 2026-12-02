@@ -77,6 +77,7 @@ jobs:
           composer dump-autoload
           php artisan key:generate
           npm ci
+          npm test
           npm run build
       - name: Verify fresh schema
         working-directory: rizq

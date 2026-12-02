@@ -1,6 +1,9 @@
 import './bootstrap';
+import { earningsCalculator } from './earnings-calculator';
 
 document.addEventListener('alpine:init', () => {
+    window.Alpine.data('earningsCalculator', earningsCalculator);
+
     window.Alpine.data('copyButton', (value = '') => ({
         copied: false,
 
