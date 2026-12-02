@@ -17,7 +17,7 @@
 
     @if($message)<div class="notice-success mt-5" role="status"><span>✓</span>{{ $message }}</div>@endif
     @if($error)<div class="notice-error mt-5" role="alert"><span>!</span>{{ $error }}</div>@endif
-    @if($createdLink)<div class="mt-4 flex flex-col gap-3 rounded-2xl border border-[#bcd9a1] bg-[#effbdc] p-4 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><p class="eyebrow text-[#52764e]">Your new tracked link</p><p class="mt-1 truncate font-mono text-sm text-[#315f43]">{{ $createdLink }}</p></div><a href="{{ $createdLink }}" class="shrink-0 text-xs font-bold text-[#315f43]">Open link ↗</a><button type="button" x-data="copyButton(@js($createdLink))" x-on:click="copy" class="shrink-0 rounded-full bg-[#315f43] px-4 py-2 text-xs font-bold text-white"><span x-show="! copied">Copy link</span><span x-cloak x-show="copied">Copied ✓</span></button></div>@endif
+    @if($createdLink)<div class="mt-4 flex flex-col gap-3 rounded-2xl border border-[#bcd9a1] bg-[#effbdc] p-4 sm:flex-row sm:items-center sm:justify-between"><div class="min-w-0"><p class="eyebrow text-[#52764e]">Your new tracked link</p><p class="mt-1 truncate font-mono text-sm text-[#315f43]">{{ $createdLink }}</p></div><a href="{{ $createdLink }}" class="shrink-0 text-xs font-bold text-[#315f43]">Open link ↗</a><button type="button" x-data="copyButton" data-copy-value="{{ $createdLink }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="shrink-0 rounded-full bg-[#315f43] px-4 py-2 text-xs font-bold text-white"><span x-show="! copied && ! failed">Copy link</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button></div>@endif
 
     <section id="offers" class="mt-12">
         <div class="flex items-end justify-between gap-4">
@@ -52,7 +52,7 @@
                                     <span class="rounded-full bg-[#e5f5c8] px-3.5 py-2 text-xs font-bold text-[#315f43]">✓ Approved</span>
                                     @if(isset($defaultLinks[$offer->id]))
                                         <a href="{{ $defaultLinks[$offer->id] }}" class="text-xs font-bold text-[#315f43]">Open link ↗</a>
-                                        <button type="button" x-data="copyButton(@js($defaultLinks[$offer->id]))" x-on:click="copy" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]"><span x-show="! copied">Copy link</span><span x-cloak x-show="copied">Copied ✓</span></button>
+                                        <button type="button" x-data="copyButton" data-copy-value="{{ $defaultLinks[$offer->id] }}" x-on:click="copy" x-bind:disabled="pending" aria-live="polite" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]"><span x-show="! copied && ! failed">Copy link</span><span x-cloak x-show="copied">Copied ✓</span><span x-cloak x-show="failed">Copy failed</span></button>
                                     @else
                                         <button wire:loading.attr="disabled" wire:click="createOfferLink('{{ $offer->id }}')" class="rounded-full bg-[#082d25] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#315f43]">Get link <span class="ml-1">→</span></button>
                                     @endif
