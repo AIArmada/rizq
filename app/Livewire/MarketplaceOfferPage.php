@@ -8,9 +8,11 @@ use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\Attributes\Locked;
 
 final class MarketplaceOfferPage extends Component
 {
+    #[Locked]
     public string $offerId = '';
 
     public string $linkCampaign = '';
@@ -35,6 +37,7 @@ final class MarketplaceOfferPage extends Component
 
     public ?string $createdLink = null;
 
+    #[Locked]
     public array $creativeEmbeds = [];
 
     public function mount(string $offer, AffiliateMarketplaceService $marketplace): void
@@ -87,6 +90,10 @@ final class MarketplaceOfferPage extends Component
         $this->resetFeedback();
 
         try {
+            if (array_key_exists($creativeId, $this->creativeEmbeds)) {
+                return;
+            }
+
             $payload = $marketplace->creativePayload($this->affiliateId(), $this->offerId, $creativeId);
             $this->creativeEmbeds[$creativeId] = $payload['embed_code'];
         } catch (\Throwable $exception) {

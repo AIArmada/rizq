@@ -50,7 +50,7 @@
                 <p class="eyebrow">Live offers</p>
                 <h2 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">Offers from <span class="text-[#4b855d]">{{ $site->name }}.</span></h2>
             </div>
-            <span class="hidden text-sm font-semibold text-[#5c7a6c] sm:inline">{{ $offers->count() }} available <span class="ml-1">→</span></span>
+            <span class="hidden text-sm font-semibold text-[#5c7a6c] sm:inline">{{ $offers->total() }} available <span class="ml-1">→</span></span>
         </div>
         <div class="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
             @forelse($offers as $offer)
@@ -96,5 +96,6 @@
                 <div class="panel-card text-sm text-[#5c7a6c]">No live offers from this merchant yet.</div>
             @endforelse
         </div>
+        <div class="mt-6">{{ $offers->links() }}</div>
     </section>
 </div>

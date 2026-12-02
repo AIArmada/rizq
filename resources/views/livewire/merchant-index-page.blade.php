@@ -25,7 +25,7 @@
                 <p class="eyebrow">Merchant directory</p>
                 <h2 class="mt-3 font-display text-4xl leading-none tracking-[-0.06em] sm:text-5xl">Verified <span class="text-[#4b855d]">merchants.</span></h2>
             </div>
-            <span class="hidden text-sm font-semibold text-[#5c7a6c] sm:inline">{{ $sites->count() }} verified <span class="ml-1">→</span></span>
+            <span class="hidden text-sm font-semibold text-[#5c7a6c] sm:inline">{{ $sites->total() }} verified <span class="ml-1">→</span></span>
         </div>
         <div class="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             @forelse($sites as $site)
@@ -46,5 +46,6 @@
                 <div class="panel-card text-sm text-[#5c7a6c]">No merchants match that search.</div>
             @endforelse
         </div>
+        <div class="mt-6">{{ $sites->links() }}</div>
     </section>
 </div>

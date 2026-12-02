@@ -19,6 +19,7 @@ use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Data\SiteStatus;
 use AIArmada\CommerceSupport\Support\LikeSearch;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use AIArmada\CommerceSupport\Support\PublicHandle;
 use AIArmada\CommerceSupport\Support\OwnerContext;
 use AIArmada\Contacting\Features\ContactMethods\Models\ContactMethod;
@@ -38,18 +39,24 @@ final class AffiliateMarketplaceService
         private readonly EnrollmentApi $enrollment,
     ) {}
 
-    /**
-     * @return Collection<int, AffiliateOffer>
-     */
-    public function publicOffers(?string $search = null, ?int $limit = null): Collection
+    /** @return Collection<int, AffiliateOffer> */
+    public function publicOffers(?string $search, int $limit): Collection
+    {
+        return $this->orderedPublicOffers($search)->limit($limit)->get();
+    }
+
+    public function paginatePublicOffers(?string $search = null): LengthAwarePaginator
+    {
+        return $this->orderedPublicOffers($search)->paginate(24);
+    }
+
+    private function orderedPublicOffers(?string $search = null): Builder
     {
         return $this->publicOfferQuery($search)
             ->with(['site', 'category', 'creatives.media'])
             ->orderByDesc('is_featured')
             ->orderByDesc('rate_base_bp')
-            ->orderBy('id')
-            ->when($limit !== null, fn (Builder $query) => $query->limit($limit))
-            ->get();
+            ->orderBy('id');
     }
 
     public function publicOfferQuery(?string $search = null): Builder
@@ -66,17 +73,14 @@ final class AffiliateMarketplaceService
             }));
     }
 
-    /**
-     * @return Collection<int, AffiliateSite>
-     */
-    public function publicSites(?string $search = null): Collection
+    public function paginatePublicSites(?string $search = null): LengthAwarePaginator
     {
         return AffiliateSite::query()
             ->withoutOwnerScope()
             ->where('status', SiteStatus::Verified)
             ->whereNotNull('verified_at')
-            ->when($search, fn ($query, string $value) => $query->where(function ($inner) use ($value): void {
-                $pattern = LikeSearch::contains($value);
+            ->when($search !== null && $search !== '', fn ($query) => $query->where(function ($inner) use ($search): void {
+                $pattern = LikeSearch::contains($search);
                 LikeSearch::whereLike($inner, 'name', $pattern);
                 LikeSearch::orWhereLike($inner, 'description', $pattern);
                 LikeSearch::orWhereLike($inner, 'domain', $pattern);
@@ -85,7 +89,8 @@ final class AffiliateMarketplaceService
                 ->where('status', OfferStatus::Published)
                 ->where('visibility', OfferVisibility::Public)])
             ->orderBy('name')
-            ->get();
+            ->orderBy('id')
+            ->paginate(24);
     }
 
     public function publicSite(string $siteId): AffiliateSite
@@ -114,18 +119,9 @@ final class AffiliateMarketplaceService
             ->whereMorphedTo('socialable', $site)->public()->orderBy('sort_order')->get();
     }
 
-    /**
-     * @return Collection<int, AffiliateOffer>
-     */
-    public function publicOffersForSite(AffiliateSite $site): Collection
+    public function paginatePublicOffersForSite(AffiliateSite $site): LengthAwarePaginator
     {
-        return $this->publicOfferQuery()
-            ->where('site_id', $site->getKey())
-            ->with(['site', 'category', 'creatives.media'])
-            ->orderByDesc('is_featured')
-            ->orderByDesc('rate_base_bp')
-            ->orderBy('id')
-            ->get();
+        return $this->orderedPublicOffers()->where('site_id', $site->getKey())->paginate(24);
     }
 
     public function publicOffer(string $offerId): AffiliateOffer

@@ -1,0 +1,107 @@
+<?php
+
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\Links\Models\LinkClick;
+use App\Livewire\MarketplacePage;
+use App\Models\User;
+use App\Services\AffiliateDashboardService;
+use App\Services\AffiliateMarketplaceService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+uses(TestCase::class, RefreshDatabase::class);
+
+test('commerce provisions its dependency tables without a duplicate host migration', function (): void {
+    foreach (['activity_log', 'tags', 'taggables', 'audits', 'media'] as $table) {
+        expect(Schema::hasTable($table))->toBeTrue();
+    }
+});
+
+test('marketplace pagination preserves ordering and searches all pages', function (): void {
+    $user = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+
+    foreach (range(1, 25) as $index) {
+        AffiliateOffer::factory()->published()->forSite($site)->create([
+            'name' => sprintf('Paginated offer %02d', $index),
+            'visibility' => 'public',
+            'is_featured' => false,
+            'rate_base_bp' => $index * 10,
+        ]);
+    }
+
+    $marketplace = app(AffiliateMarketplaceService::class);
+    $first = $marketplace->paginatePublicOffers();
+
+    expect($first->total())->toBe(25)
+        ->and($first->count())->toBe(24)
+        ->and($first->items()[0]->name)->toBe('Paginated offer 25')
+        ->and($marketplace->publicOffers(null, 3)->count())->toBe(3);
+
+    Livewire::actingAs($user)->test(MarketplacePage::class)
+        ->assertSee('Paginated offer 25')
+        ->assertDontSee('Paginated offer 01')
+        ->call('setPage', 2)
+        ->assertSee('Paginated offer 01')
+        ->set('search', 'Paginated offer 25')
+        ->assertSee('Paginated offer 25')
+        ->assertDontSee('Paginated offer 01');
+});
+
+test('default link lookup selects the earliest link per offer and never another creator link', function (): void {
+    $creator = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+        'visibility' => 'public', 'requires_approval' => false,
+    ]);
+    $action = app(CreateOfferLink::class);
+    $first = $action->execute((string) $offer->getKey(), (string) $creator->getKey());
+    $second = $action->execute((string) $offer->getKey(), (string) $creator->getKey());
+    $first->forceFill(['created_at' => now()->subDays(2)])->save();
+    $second->forceFill(['created_at' => now()->subDay()])->save();
+    $action->execute((string) $offer->getKey(), (string) $other->getKey());
+
+    $marketplace = app(AffiliateMarketplaceService::class);
+    expect($marketplace->defaultLinkUrls((string) $creator->getKey(), [(string) $offer->getKey()]))
+        ->toBe([(string) $offer->getKey() => $marketplace->offerTrackingUrl($first)]);
+});
+
+test('click trend excludes bots other creators and clicks outside the window', function (): void {
+    $this->travelTo(now()->startOfDay()->addHours(12));
+    $creator = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+        'visibility' => 'public', 'requires_approval' => false,
+    ]);
+    $action = app(CreateOfferLink::class);
+    $own = $action->execute((string) $offer->getKey(), (string) $creator->getKey());
+    $foreign = $action->execute((string) $offer->getKey(), (string) $other->getKey());
+
+    $click = function (AffiliateOfferLink $link, $at, bool $bot = false): void {
+        LinkClick::query()->create([
+            'link_id' => $link->link_id,
+            'subject_type' => $link->getMorphClass(),
+            'subject_id' => $link->getKey(),
+            'occurred_at' => $at,
+            'is_bot' => $bot,
+        ]);
+    };
+
+    $click($own, now()->subDay());
+    $click($own, now()->startOfDay());
+    $click($own, now(), true);
+    $click($foreign, now());
+    $click($own, now()->subDays(7));
+    $click($own, now()->addDay());
+
+    $trend = app(AffiliateDashboardService::class)->clicksTrend((string) $creator->getKey());
+
+    expect(array_column($trend, 'value'))->toBe([0, 0, 0, 0, 0, 1, 1]);
+});

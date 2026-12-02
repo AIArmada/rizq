@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use AIArmada\AffiliateNetwork\Data\OfferStatus;
-use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\SyncSiteOffers;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\UpdateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Actions\CreateCreative;
+use AIArmada\AffiliateNetwork\Features\Sites\Actions\UpdateSite;
 use AIArmada\AffiliateNetwork\Data\SiteStatus;
 use AIArmada\AffiliateNetwork\Data\CreativeType;
 use App\Models\User;
@@ -49,41 +51,41 @@ final class CellmaxxNetworkSeeder extends Seeder
             'verification_method' => 'file',
             'verified_at' => now(),
         ]);
-        $site->update([
+        $site = app(UpdateSite::class)->execute($site, [
+            'name' => $site->name,
+            'domain' => $site->domain,
             'catalog_url' => $baseUrl.'/api/affiliates',
-            'catalog_token_encrypted' => encrypt($token),
+            'catalog_token' => $token,
         ]);
 
-        $result = app(SyncSiteOffers::class)->syncAll($site->toRecord());
+        $result = app(SyncSiteOffers::class)->execute($site->toRecord());
 
         if ($result['failed'] > 0 || $result['programs'] === 0) {
             throw new RuntimeException('CellMaxx catalog sync failed. Check merchant HTTPS, credentials, and the active program.');
         }
 
         $offer = $site->offers()->where('subject_key', 'CELLMAXX-5G-PRO')->firstOrFail();
-        $offer->update([
+        $offer = app(UpdateOffer::class)->execute($offer, [
             'status' => OfferStatus::Published,
             'requires_approval' => false,
             'is_featured' => true,
             'description' => 'Share the CellMaxx 5G Signal Booster Pro. Earn 15% on each RM 899 demo order, with a 30 day tracking window.',
             'terms' => 'Demo program. No real charges or payouts. Share accurate product information and disclose your affiliate relationship.',
             'network_fee_bp' => 200,
-        ]);
-        $banner = AffiliateOfferCreative::query()->firstOrCreate([
-            'offer_id' => $offer->getKey(), 'name' => 'CellMaxx product image',
-        ], [
-            'type' => CreativeType::Banner,
-            'is_active' => true,
-        ]);
+        ], fromCatalogSync: true);
+        $banner = AffiliateOfferCreative::query()->where('offer_id', $offer->getKey())->where('name', 'CellMaxx product image')->first()
+            ?? app(CreateCreative::class)->execute($offer, [
+                'name' => 'CellMaxx product image',
+                'type' => CreativeType::Banner,
+                'is_active' => true,
+                'sort_order' => 0,
+            ]);
 
         if ($banner->getFirstMedia('creative_asset') === null) {
             $banner->addMedia(public_path('images/cellmaxx-booster.png'))
                 ->preservingOriginal()
                 ->toMediaCollection('creative_asset');
         }
-
-        AffiliateOffer::query()->whereIn('slug', ['notion-for-builders', 'loom-for-remote-teams', 'wise-business'])
-            ->update(['status' => OfferStatus::Archived]);
 
         $this->command?->info('CellMaxx catalog connected. Creator: '.$creator->email.'; merchant: '.$merchant->email.'; operator: '.$operator->email.'.');
     }

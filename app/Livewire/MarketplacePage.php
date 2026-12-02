@@ -8,9 +8,12 @@ use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MarketplacePage extends Component
 {
+    use WithPagination;
+
     #[Url(as: 'search', except: '')]
     public string $search = '';
 
@@ -54,18 +57,23 @@ final class MarketplacePage extends Component
         $this->createdLink = null;
     }
 
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
     public function render(): mixed
     {
         $marketplace = app(AffiliateMarketplaceService::class);
         $affiliateId = $this->affiliateId();
 
-        $offers = $marketplace->publicOffers($this->search);
+        $offers = $marketplace->paginatePublicOffers($this->search);
 
         return view('livewire.marketplace-page', [
             'affiliateId' => $affiliateId,
             'offers' => $offers,
-            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
-            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
+            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->getCollection()->modelKeys()),
+            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->getCollection()->modelKeys()),
         ])->layout('layouts.app');
     }
 

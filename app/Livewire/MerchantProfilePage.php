@@ -7,9 +7,12 @@ namespace App\Livewire;
 use App\Services\AffiliateMarketplaceService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantProfilePage extends Component
 {
+    use WithPagination;
+
     public string $siteId = '';
 
     public ?string $message = null;
@@ -62,7 +65,7 @@ final class MerchantProfilePage extends Component
         $marketplace = app(AffiliateMarketplaceService::class);
         $affiliateId = $this->affiliateId();
         $site = $marketplace->publicSite($this->siteId);
-        $offers = $marketplace->publicOffersForSite($site);
+        $offers = $marketplace->paginatePublicOffersForSite($site);
 
         return view('livewire.merchant-profile-page', [
             'site' => $site,
@@ -70,8 +73,8 @@ final class MerchantProfilePage extends Component
             'publicSocialProfiles' => $marketplace->publicSocialProfiles($site),
             'affiliateId' => $affiliateId,
             'offers' => $offers,
-            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),
-            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->modelKeys()),
+            'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->getCollection()->modelKeys()),
+            'defaultLinks' => $marketplace->defaultLinkUrls($affiliateId, $offers->getCollection()->modelKeys()),
         ])->layout('layouts.app');
     }
 
