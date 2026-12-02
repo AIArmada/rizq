@@ -9,14 +9,18 @@ use App\Services\AffiliateMerchantService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantSitePage extends Component
 {
+    use WithPagination;
+
     /**
      * @var list<string>
      */
     private const array VERIFICATION_METHODS = ['dns', 'meta_tag', 'file'];
 
+    #[\Livewire\Attributes\Locked]
     public string $siteId = '';
 
     public string $catalog_url = '';
@@ -163,6 +167,7 @@ final class MerchantSitePage extends Component
                 'requires_approval' => $this->offer_requires_approval,
             ]);
 
+            $this->resetPage('offersPage');
             $this->reset([
                 'offer_name', 'offer_description', 'offer_landing_url', 'offer_rate_base_bp',
                 'offer_fixed_minor', 'offer_cookie_days', 'offer_locking_days',
@@ -194,7 +199,7 @@ final class MerchantSitePage extends Component
         return view('livewire.merchant-site-page', [
             'site' => $site,
             'integration' => $merchants->integrationFor($site),
-            'offers' => $merchants->offersForSite($user, $site),
+            'offers' => $merchants->paginateOffersForSite($user, $site),
             'verificationInstructions' => $instructions,
             'verificationMethods' => self::VERIFICATION_METHODS,
             'statements' => $merchants->statementsForSite($user, $site),

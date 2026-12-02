@@ -626,6 +626,7 @@ describe('cross-merchant isolation', function (): void {
             fn () => $service->rotateCatalogToken($intruder, (string) $site->getKey()),
             fn () => $service->updateSettlementSettings($intruder, (string) $site->getKey(), ['default_locking_days' => 30]),
             fn () => $service->statementsForSite($intruder, $site),
+            fn () => $service->paginateOffersForSite($intruder, $site),
         ] as $attempt) {
             try {
                 $attempt();
@@ -668,14 +669,11 @@ describe('cross-merchant isolation', function (): void {
         foreach ([
             fn () => $service->offerFor($intruder, (string) $offer->getKey()),
             fn () => $service->updateOffer($intruder, (string) $offer->getKey(), ['allow_deep_linking' => false]),
-            fn () => $service->offerMetric($intruder, $offer),
-            fn () => $service->invitationsForOffer($intruder, (string) $offer->getKey()),
+            fn () => $service->offerDetailsFor($intruder, (string) $offer->getKey()),
             fn () => $service->inviteToOffer($intruder, (string) $offer->getKey(), 'shared-creator@example.com'),
             fn () => $service->revokeInvitation($intruder, (string) $offer->getKey(), (string) $invitation->getKey()),
-            fn () => $service->dealsForOffer($intruder, (string) $offer->getKey()),
             fn () => $service->upsertDeal($intruder, (string) $offer->getKey(), 'shared-creator@example.com', ['rate_base_bp' => 9000]),
             fn () => $service->revokeDeal($intruder, (string) $offer->getKey(), (string) $deal->getKey()),
-            fn () => $service->couponsForOffer($intruder, (string) $offer->getKey()),
             fn () => $service->assignCoupon($intruder, (string) $offer->getKey(), 'shared-creator@example.com', 'HACKED10'),
             fn () => $service->revokeCoupon($intruder, (string) $offer->getKey(), (string) $coupon->getKey()),
         ] as $attempt) {

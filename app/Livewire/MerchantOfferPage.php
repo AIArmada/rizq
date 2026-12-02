@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use AIArmada\AffiliateNetwork\Features\Sites\Api\SitesApi;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class MerchantOfferPage extends Component
 {
+    use WithPagination;
+
+    #[\Livewire\Attributes\Locked]
     public string $offerId = '';
 
     public bool $requires_approval = true;
@@ -250,6 +253,7 @@ final class MerchantOfferPage extends Component
 
             $this->reset(['invite_email', 'invite_expires_days']);
             $this->invite_auto_approve = true;
+            $this->resetPage('invitationsPage');
             $this->message = 'Invitation created.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -284,6 +288,7 @@ final class MerchantOfferPage extends Component
             ]);
 
             $this->reset(['deal_affiliate_email', 'deal_rate_base_bp', 'deal_rate_fixed_minor', 'deal_network_fee_bp', 'deal_notes']);
+            $this->resetPage('dealsPage');
             $this->message = 'Custom deal saved.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -325,6 +330,7 @@ final class MerchantOfferPage extends Component
             );
 
             $this->reset(['coupon_affiliate_email', 'coupon_code', 'coupon_ends_at']);
+            $this->resetPage('couponsPage');
             $this->message = 'Promo coupon assigned.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -348,6 +354,7 @@ final class MerchantOfferPage extends Component
         try {
             $merchants->reviewApplication(Auth::user(), $applicationId, true);
 
+            $this->resetPage('applicationsPage');
             $this->message = 'Application approved. The affiliate can now build tracking links.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -361,6 +368,7 @@ final class MerchantOfferPage extends Component
             $merchants->reviewApplication(Auth::user(), $applicationId, false, $this->rejection_reason);
 
             $this->rejection_reason = '';
+            $this->resetPage('applicationsPage');
             $this->message = 'Application rejected.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -372,28 +380,9 @@ final class MerchantOfferPage extends Component
     {
         $merchants = app(AffiliateMerchantService::class);
         $user = Auth::user();
-        $offer = $merchants->offerFor($user, $this->offerId);
-        $invitations = $merchants->invitationsForOffer($user, $this->offerId);
-        $deals = $merchants->dealsForOffer($user, $this->offerId);
-        $coupons = $merchants->couponsForOffer($user, $this->offerId);
-        $affiliates = $merchants->affiliateDirectory(
-            $invitations->pluck('affiliate_id')
-                ->merge($deals->pluck('affiliate_id'))
-                ->merge($coupons->pluck('affiliate_id'))
-                ->all(),
-        );
-
         return view('livewire.merchant-offer-page', [
-            'offer' => $offer,
-            'stats' => $merchants->offerStats($user, $offer),
-            'metrics' => $merchants->offerMetric($user, $offer),
+            ...$merchants->offerDetailsFor($user, $this->offerId),
             'money' => app(AffiliateDashboardService::class),
-            'applications' => $merchants->pendingApplicationsForOffer($user, $this->offerId),
-            'invitations' => $invitations,
-            'deals' => $deals,
-            'coupons' => $coupons,
-            'affiliates' => $affiliates,
-            'siteIsVerified' => app(SitesApi::class)->isVerified((string) $offer->site_id),
         ])->layout('layouts.app');
     }
 

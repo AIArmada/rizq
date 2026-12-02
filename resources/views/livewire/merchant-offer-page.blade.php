@@ -182,6 +182,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No invitations yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $invitations->links() }}</div>
         </div>
     </section>
 
@@ -231,6 +232,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No custom deals yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $deals->links() }}</div>
         </div>
     </section>
 
@@ -268,6 +270,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No promo coupons yet.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $coupons->links() }}</div>
         </div>
     </section>
 
@@ -293,6 +296,7 @@
             @empty
                 <div class="panel-card text-sm text-[#5c7a6c]">No pending applications.</div>
             @endforelse
+            <div class="col-span-full mt-4">{{ $applications->links() }}</div>
         </div>
     </section>
 </div>

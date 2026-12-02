@@ -6,7 +6,6 @@ namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
-use AIArmada\AffiliateNetwork\Data\OfferPerformanceMetrics;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\AssignOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\RevokeOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
@@ -31,9 +30,11 @@ use AIArmada\AffiliateNetwork\Features\Sites\Actions\UpdateSite;
 use AIArmada\AffiliateNetwork\Features\Sites\Actions\VerifySiteByStrategy;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\CommerceSupport\Support\OwnerContext;
+use AIArmada\CommerceSupport\Support\OwnerScopeConfigFactory;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
@@ -103,16 +104,16 @@ final class AffiliateMerchantService
         private readonly AffiliateIdentityResolver $identities,
     ) {}
 
-    /**
-     * @return Collection<int, AffiliateSite>
-     */
-    public function sitesFor(User $user): Collection
+    public function paginateSitesFor(User $user): LengthAwarePaginator
     {
-        return $this->asMerchant($user, fn (): Collection => AffiliateSite::query()
-            ->where('owner_type', $user->getMorphClass())
-            ->where('owner_id', $user->getKey())
+        $config = OwnerScopeConfigFactory::forModelClass(AffiliateSite::class);
+
+        return $this->asMerchant($user, fn (): LengthAwarePaginator => AffiliateSite::query()
+            ->where($config->ownerTypeColumn, $user->getMorphClass())
+            ->where($config->ownerIdColumn, $user->getKey())
             ->orderByDesc('created_at')
-            ->get());
+            ->orderBy('id')
+            ->paginate(24));
     }
 
     /**
@@ -154,16 +155,16 @@ final class AffiliateMerchantService
         ));
     }
 
-    /**
-     * @return Collection<int, AffiliateOffer>
-     */
-    public function offersForSite(User $user, AffiliateSite $site): Collection
+    public function paginateOffersForSite(User $user, AffiliateSite $site): LengthAwarePaginator
     {
-        return $this->asMerchant($user, fn (): Collection => AffiliateOffer::query()
+        abort_unless($this->owns($user, $site), 403);
+
+        return $this->asMerchant($user, fn (): LengthAwarePaginator => AffiliateOffer::query()
             ->where('site_id', $site->getKey())
             ->withCount(['applications', 'links'])
             ->orderByDesc('created_at')
-            ->get());
+            ->orderBy('id')
+            ->paginate(24, pageName: 'offersPage'));
     }
 
     public function offerFor(User $user, string $offerId): AffiliateOffer
@@ -173,7 +174,8 @@ final class AffiliateMerchantService
 
             abort_unless($offer instanceof AffiliateOffer, 404);
 
-            $this->siteFor($user, (string) $offer->site_id);
+            $site = $this->siteFor($user, (string) $offer->site_id);
+            $offer->setRelation('site', $site);
 
             return $offer;
         });
@@ -212,30 +214,6 @@ final class AffiliateMerchantService
         });
     }
 
-    public function offerMetric(User $user, AffiliateOffer $offer, int $windowDays = 30): OfferPerformanceMetrics
-    {
-        return $this->asMerchant($user, fn (): OfferPerformanceMetrics => $this->offerMetrics->forOffer(
-            $this->offerFor($user, (string) $offer->getKey())->toRecord(),
-            $windowDays,
-        ));
-    }
-
-    /**
-     * @return Collection<int, AffiliateOfferApplication>
-     */
-    public function pendingApplicationsForOffer(User $user, string $offerId): Collection
-    {
-        return $this->asMerchant($user, function () use ($user, $offerId): Collection {
-            $offer = $this->offerFor($user, $offerId);
-
-            return AffiliateOfferApplication::query()
-                ->where('offer_id', $offer->getKey())
-                ->where('status', ApplicationStatus::Pending)
-                ->orderBy('created_at')
-                ->get();
-        });
-    }
-
     public function reviewApplication(User $user, string $applicationId, bool $approve, ?string $reason = null): AffiliateOfferApplication
     {
         return $this->asMerchant($user, function () use ($user, $applicationId, $approve, $reason): AffiliateOfferApplication {
@@ -257,26 +235,52 @@ final class AffiliateMerchantService
         });
     }
 
-    /**
-     * @return array{clicks: int, conversions: int, revenue_minor: int, links: int, applications: int, pending_applications: int}
-     */
-    public function offerStats(User $user, AffiliateOffer $offer): array
+    public function offerDetailsFor(User $user, string $offerId): array
     {
-        return $this->asMerchant($user, function () use ($offer): array {
+        return $this->asMerchant($user, function () use ($user, $offerId): array {
+            $offer = $this->offerFor($user, $offerId);
             $totals = AffiliateOfferLink::query()
-                ->where('offer_id', $offer->getKey())
+                ->where('offer_id', $offerId)
                 ->selectRaw('coalesce(sum(clicks), 0) as clicks, coalesce(sum(conversions), 0) as conversions, coalesce(sum(revenue), 0) as revenue_minor, count(*) as links')
                 ->first();
 
-            $applications = AffiliateOfferApplication::query()->where('offer_id', $offer->getKey());
+            $counts = AffiliateOfferApplication::query()->where('offer_id', $offerId)
+                ->selectRaw('count(*) as total, sum(case when status = ? then 1 else 0 end) as pending', [ApplicationStatus::Pending->value])
+                ->first();
+
+            $pendingCount = (int) ($counts->pending ?? 0);
+            $applications = AffiliateOfferApplication::query()->where('offer_id', $offerId)
+                ->where('status', ApplicationStatus::Pending)->orderBy('created_at')->orderBy('id')
+                ->paginate(24, pageName: 'applicationsPage', total: $pendingCount);
+            $invitations = AffiliateOfferInvitation::query()->where('offer_id', $offerId)
+                ->latest()->orderBy('id')->paginate(24, pageName: 'invitationsPage');
+            $deals = AffiliateOfferDeal::query()->where('offer_id', $offerId)
+                ->latest()->orderBy('id')->paginate(24, pageName: 'dealsPage');
+            $coupons = AffiliateOfferCoupon::query()->where('offer_id', $offerId)
+                ->latest()->orderBy('id')->paginate(24, pageName: 'couponsPage');
 
             return [
-                'clicks' => (int) ($totals->clicks ?? 0),
-                'conversions' => (int) ($totals->conversions ?? 0),
-                'revenue_minor' => (int) ($totals->revenue_minor ?? 0),
-                'links' => (int) ($totals->links ?? 0),
-                'applications' => (clone $applications)->count(),
-                'pending_applications' => (clone $applications)->where('status', ApplicationStatus::Pending)->count(),
+                'offer' => $offer,
+                'stats' => [
+                    'clicks' => (int) ($totals->clicks ?? 0),
+                    'conversions' => (int) ($totals->conversions ?? 0),
+                    'revenue_minor' => (int) ($totals->revenue_minor ?? 0),
+                    'links' => (int) ($totals->links ?? 0),
+                    'applications' => (int) ($counts->total ?? 0),
+                    'pending_applications' => $pendingCount,
+                ],
+                'metrics' => $this->offerMetrics->forOffer($offer->toRecord(), 30),
+                'applications' => $applications,
+                'invitations' => $invitations,
+                'deals' => $deals,
+                'coupons' => $coupons,
+                'affiliates' => $this->affiliateDirectory(
+                    $invitations->getCollection()->pluck('affiliate_id')
+                        ->merge($deals->getCollection()->pluck('affiliate_id'))
+                        ->merge($coupons->getCollection()->pluck('affiliate_id'))
+                        ->all(),
+                ),
+                'siteIsVerified' => $offer->site->isVerified(),
             ];
         });
     }
@@ -356,34 +360,17 @@ final class AffiliateMerchantService
         });
     }
 
-    /**
-     * @return Collection<int, MerchantStatement>
-     */
-    public function statementsForSite(User $user, AffiliateSite $site): Collection
+    public function statementsForSite(User $user, AffiliateSite $site): LengthAwarePaginator
     {
-        return $this->asMerchant($user, function () use ($user, $site): Collection {
+        return $this->asMerchant($user, function () use ($user, $site): LengthAwarePaginator {
             $owned = $this->siteFor($user, (string) $site->getKey());
 
             return MerchantStatement::query()
                 ->where('site_id', $owned->getKey())
                 ->orderByDesc('period_end')
                 ->orderByDesc('created_at')
-                ->get();
-        });
-    }
-
-    /**
-     * @return Collection<int, AffiliateOfferInvitation>
-     */
-    public function invitationsForOffer(User $user, string $offerId): Collection
-    {
-        return $this->asMerchant($user, function () use ($user, $offerId): Collection {
-            $offer = $this->offerFor($user, $offerId);
-
-            return AffiliateOfferInvitation::query()
-                ->where('offer_id', $offer->getKey())
-                ->orderByDesc('created_at')
-                ->get();
+                ->orderBy('id')
+                ->paginate(24, pageName: 'statementsPage');
         });
     }
 
@@ -433,21 +420,6 @@ final class AffiliateMerchantService
     }
 
     /**
-     * @return Collection<int, AffiliateOfferDeal>
-     */
-    public function dealsForOffer(User $user, string $offerId): Collection
-    {
-        return $this->asMerchant($user, function () use ($user, $offerId): Collection {
-            $offer = $this->offerFor($user, $offerId);
-
-            return AffiliateOfferDeal::query()
-                ->where('offer_id', $offer->getKey())
-                ->orderByDesc('created_at')
-                ->get();
-        });
-    }
-
-    /**
      * @param  array<string, mixed>  $data
      */
     public function upsertDeal(User $user, string $offerId, string $affiliateEmail, array $data): AffiliateOfferDeal
@@ -480,21 +452,6 @@ final class AffiliateMerchantService
             abort_unless($deal instanceof AffiliateOfferDeal, 404);
 
             return $this->revokeOfferDeal->execute($deal);
-        });
-    }
-
-    /**
-     * @return Collection<int, AffiliateOfferCoupon>
-     */
-    public function couponsForOffer(User $user, string $offerId): Collection
-    {
-        return $this->asMerchant($user, function () use ($user, $offerId): Collection {
-            $offer = $this->offerFor($user, $offerId);
-
-            return AffiliateOfferCoupon::query()
-                ->where('offer_id', $offer->getKey())
-                ->orderByDesc('created_at')
-                ->get();
         });
     }
 
@@ -542,8 +499,10 @@ final class AffiliateMerchantService
 
     private function owns(User $user, AffiliateSite $site): bool
     {
-        return $site->owner_type === $user->getMorphClass()
-            && (string) $site->owner_id === (string) $user->getKey();
+        $config = OwnerScopeConfigFactory::forModelClass(AffiliateSite::class);
+
+        return $site->getAttribute($config->ownerTypeColumn) === $user->getMorphClass()
+            && (string) $site->getAttribute($config->ownerIdColumn) === (string) $user->getKey();
     }
 
     private function nullableMinor(mixed $value): ?int
