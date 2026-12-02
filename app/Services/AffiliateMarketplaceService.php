@@ -84,14 +84,15 @@ final class AffiliateMarketplaceService
     }
 
     /**
-     * @return Collection<int, AffiliateOffer>
+     * @return array{offers: EloquentCollection<int, AffiliateOffer>, nextCursor: ?string}
      */
-    public function discoverOffers(OfferDiscoveryFilter $filter): Collection
+    public function discoverOffers(OfferDiscoveryFilter $filter): array
     {
-        $records = $this->discovery->execute($filter);
+        $page = $this->discovery->execute($filter);
+        $records = $page->offers;
 
         if ($records === []) {
-            return new EloquentCollection;
+            return ['offers' => new EloquentCollection, 'nextCursor' => $page->nextCursor];
         }
 
         $ids = array_map(static fn (OfferRecord $record): string => $record->id, $records);
@@ -102,11 +103,11 @@ final class AffiliateMarketplaceService
             ->get()
             ->keyBy(static fn (AffiliateOffer $offer): string => (string) $offer->getKey());
 
-        return new EloquentCollection(collect($records)
+        return ['offers' => new EloquentCollection(collect($records)
             ->map(static fn (OfferRecord $record): ?AffiliateOffer => $offers->get($record->id))
             ->filter(static fn (?AffiliateOffer $offer): bool => $offer instanceof AffiliateOffer)
             ->values()
-            ->all());
+            ->all()), 'nextCursor' => $page->nextCursor];
     }
 
     /**

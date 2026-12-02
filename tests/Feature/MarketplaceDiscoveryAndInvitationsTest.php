@@ -111,9 +111,9 @@ test('discovery sort modes order by rate recency and epc', function (): void {
 
     $marketplace = app(AffiliateMarketplaceService::class);
 
-    expect($marketplace->discoverOffers(new OfferDiscoveryFilter(sort: 'highest_rate'))->first()?->getKey())->toBe($highRate->getKey())
-        ->and($marketplace->discoverOffers(new OfferDiscoveryFilter(sort: 'newest'))->first()?->getKey())->toBe($newest->getKey())
-        ->and($marketplace->discoverOffers(new OfferDiscoveryFilter(sort: 'epc'))->first()?->getKey())->toBe($epc->getKey());
+    expect($marketplace->discoverOffers(new OfferDiscoveryFilter(sort: 'highest_rate'))['offers']->first()?->getKey())->toBe($highRate->getKey())
+        ->and($marketplace->discoverOffers(new OfferDiscoveryFilter(sort: 'newest'))['offers']->first()?->getKey())->toBe($newest->getKey())
+        ->and($marketplace->discoverOffers(new OfferDiscoveryFilter(sort: 'epc'))['offers']->first()?->getKey())->toBe($epc->getKey());
 });
 
 test('offer page renders metrics promotions restrictions locking and event rates', function (): void {
@@ -253,4 +253,32 @@ test('invitation tokens gate applying to private offers and reject another creat
     } catch (HttpException $exception) {
         expect($exception->getStatusCode())->toBe(403);
     }
+});
+
+test('marketplace uses canonical cursor pages and resets them when filters change', function (): void {
+    $user = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+
+    foreach (range(1, 21) as $index) {
+        discoveryOffer($site, [
+            'name' => sprintf('Cursor offer %02d', $index),
+            'rate_base_bp' => $index * 100,
+            'visibility' => 'public',
+        ]);
+    }
+
+    Livewire::actingAs($user)->test(MarketplacePage::class)
+        ->set('sort', 'highest_rate')
+        ->assertSee('Cursor offer 21')
+        ->assertDontSee('Cursor offer 01')
+        ->call('nextDiscoveryPage')
+        ->assertSee('Cursor offer 01')
+        ->assertDontSee('Cursor offer 21')
+        ->call('previousDiscoveryPage')
+        ->assertSee('Cursor offer 21')
+        ->call('nextDiscoveryPage')
+        ->set('search', 'Cursor offer 21')
+        ->assertSee('Cursor offer 21')
+        ->assertSet('discoveryCursor', null)
+        ->assertSet('nextDiscoveryCursor', null);
 });

@@ -14,9 +14,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  resolve-dependencies:
+  integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, pgsql]
+    services:
+      postgres:
+        image: ${{ matrix.database == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_DB: rizq_test
+          POSTGRES_USER: rizq
+          POSTGRES_PASSWORD: rizq_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rizq -d rizq_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_CONNECTION: ${{ matrix.database }}
+      DB_DATABASE: ${{ matrix.database == 'pgsql' && 'rizq_test' || ':memory:' }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: rizq
+      DB_PASSWORD: rizq_ci
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,16 +59,35 @@ jobs:
           extensions: intl, mbstring, pdo_sqlite, pdo_pgsql, gd, zip, bcmath
           tools: composer:v2
           coverage: none
-      - name: Resolve latest compatible dependencies
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: rizq/package-lock.json
+      - name: Install locked dependencies
         working-directory: rizq
         run: |
-          composer update --no-interaction --prefer-dist --no-scripts
+          cp .env.example .env
           composer validate --no-check-publish
+          composer install --no-interaction --prefer-dist --no-scripts
           composer check-platform-reqs
-          printf 'RIZQ_LOCK_BLOB:%s\n' "$(git hash-object composer.lock)"
-          git diff --no-ext-diff --no-color -- composer.lock | sed 's/^/RIZQ_LOCK_DIFF:/'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rizq-composer-lock
-          path: rizq/composer.lock
-          retention-days: 3
+      - name: Initialize application
+        working-directory: rizq
+        run: |
+          composer dump-autoload
+          php artisan key:generate
+          npm ci
+          npm test
+          npm run build
+      - name: Verify fresh schema
+        working-directory: rizq
+        env:
+          DB_DATABASE: ${{ matrix.database == 'pgsql' && 'rizq_test' || 'database/database.sqlite' }}
+        run: |
+          if [ "$DB_CONNECTION" = sqlite ]; then
+            touch database/database.sqlite
+          fi
+          php artisan migrate:fresh --force
+      - name: Run test suite
+        working-directory: rizq
+        run: php artisan test
