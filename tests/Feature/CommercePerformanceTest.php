@@ -3,12 +3,15 @@
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\Links\Models\LinkClick;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
+use App\Services\AffiliateMerchantService;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
@@ -104,4 +107,26 @@ test('click trend excludes bots other creators and clicks outside the window', f
     $trend = app(AffiliateDashboardService::class)->clicksTrend((string) $creator->getKey());
 
     expect(array_column($trend, 'value'))->toBe([0, 0, 0, 0, 0, 1, 1]);
+});
+
+test('merchant offer details paginate pending applications and preserve ownership', function (): void {
+    $merchant = User::factory()->create();
+    $intruder = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->forOwner($merchant)->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create();
+
+    AffiliateOfferApplication::factory()->forOffer($offer)->pending()->count(25)->create();
+    AffiliateOfferApplication::factory()->forOffer($offer)->approved()->count(3)->create();
+
+    $service = app(AffiliateMerchantService::class);
+    $details = $service->offerDetailsFor($merchant, (string) $offer->getKey());
+
+    expect($details['offer']->is($offer))->toBeTrue()
+        ->and($details['stats']['applications'])->toBe(28)
+        ->and($details['stats']['pending_applications'])->toBe(25)
+        ->and($details['applications']->total())->toBe(25)
+        ->and($details['applications']->count())->toBe(24);
+
+    expect(fn () => $service->offerDetailsFor($intruder, (string) $offer->getKey()))
+        ->toThrow(HttpException::class);
 });
