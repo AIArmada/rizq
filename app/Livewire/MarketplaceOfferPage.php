@@ -35,6 +35,8 @@ final class MarketplaceOfferPage extends Component
 
     public ?string $createdLink = null;
 
+    public array $creativeEmbeds = [];
+
     public function mount(string $offer, AffiliateMarketplaceService $marketplace): void
     {
         $this->offerId = (string) $marketplace->publicOffer($offer)->getKey();
@@ -75,6 +77,18 @@ final class MarketplaceOfferPage extends Component
             $this->createdLink = $marketplace->offerTrackingUrl($link);
             $this->message = 'Deep link created. Copy it into your next post.';
             $this->error = null;
+        } catch (\Throwable $exception) {
+            $this->error = $exception->getMessage();
+        }
+    }
+
+    public function createCreativeLink(string $creativeId, AffiliateMarketplaceService $marketplace): void
+    {
+        $this->resetFeedback();
+
+        try {
+            $payload = $marketplace->creativePayload($this->affiliateId(), $this->offerId, $creativeId);
+            $this->creativeEmbeds[$creativeId] = $payload['embed_code'];
         } catch (\Throwable $exception) {
             $this->error = $exception->getMessage();
         }

@@ -66,6 +66,8 @@ final class MerchantProfilePage extends Component
 
         return view('livewire.merchant-profile-page', [
             'site' => $site,
+            'publicContactMethods' => $marketplace->publicContactMethods($site),
+            'publicSocialProfiles' => $marketplace->publicSocialProfiles($site),
             'affiliateId' => $affiliateId,
             'offers' => $offers,
             'applicationStatuses' => $marketplace->applicationStatuses($affiliateId, $offers->modelKeys()),

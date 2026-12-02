@@ -19,6 +19,12 @@ use AIArmada\AffiliateNetwork\Data\SiteStatus;
 use AIArmada\CommerceSupport\Support\LikeSearch;
 use Illuminate\Database\Eloquent\Builder;
 use AIArmada\CommerceSupport\Support\PublicHandle;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use AIArmada\Contacting\Features\ContactMethods\Models\ContactMethod;
+use AIArmada\Contacting\Features\SocialProfiles\Models\SocialProfile;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateCreativeLink;
+use AIArmada\AffiliateNetwork\Features\Attribution\Queries\CreativePayloadQuery;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -35,7 +41,7 @@ final class AffiliateMarketplaceService
      */
     public function publicOffers(?string $search = null): Collection
     {
-        return $this->publicOfferQuery($search)->with(['site', 'category', 'creatives'])->withCount('applications')->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->get();
+        return $this->publicOfferQuery($search)->with(['site', 'category', 'creatives.media'])->withCount('applications')->orderByDesc('is_featured')->orderByDesc('rate_base_bp')->get();
     }
 
     public function publicOfferQuery(?string $search = null): Builder
@@ -81,11 +87,23 @@ final class AffiliateMarketplaceService
             ->whereKey($siteId)
             ->where('status', SiteStatus::Verified)
             ->whereNotNull('verified_at')
-            ->with([
-                'publicContactMethods' => fn ($query) => $query->withoutOwnerScope(),
-                'publicSocialProfiles' => fn ($query) => $query->withoutOwnerScope(),
-            ])
             ->firstOrFail();
+    }
+
+    public function publicContactMethods(AffiliateSite $site): Collection
+    {
+        abort_unless($site->isVerified(), 404);
+
+        return ContactMethod::query()->withoutOwnerScope()
+            ->whereMorphedTo('contactable', $site)->public()->orderBy('sort_order')->get();
+    }
+
+    public function publicSocialProfiles(AffiliateSite $site): Collection
+    {
+        abort_unless($site->isVerified(), 404);
+
+        return SocialProfile::query()->withoutOwnerScope()
+            ->whereMorphedTo('socialable', $site)->public()->orderBy('sort_order')->get();
     }
 
     /**
@@ -95,7 +113,7 @@ final class AffiliateMarketplaceService
     {
         return $this->publicOfferQuery()
             ->where('site_id', $site->getKey())
-            ->with(['site', 'category', 'creatives'])
+            ->with(['site', 'category', 'creatives.media'])
             ->withCount('applications')
             ->orderByDesc('is_featured')
             ->orderByDesc('rate_base_bp')
@@ -110,7 +128,7 @@ final class AffiliateMarketplaceService
             ->where('status', OfferStatus::Published)
             ->where('visibility', OfferVisibility::Public)
             ->whereSiteVerified()
-            ->with(['site', 'category', 'creatives'])
+            ->with(['site', 'category', 'creatives.media'])
             ->firstOrFail();
     }
 
@@ -143,20 +161,24 @@ final class AffiliateMarketplaceService
 
     public function ensureDefaultLink(string $affiliateId, string $offerId): AffiliateOfferLink
     {
-        $existing = AffiliateOfferLink::query()
-            ->where('affiliate_id', $affiliateId)
-            ->where('offer_id', $offerId)
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->first();
+        $offer = $this->resolveOffer($offerId);
 
-        if ($existing instanceof AffiliateOfferLink) {
-            return $existing;
-        }
+        return OwnerContext::withOwner($offer->site()->withoutOwnerScope()->firstOrFail()->owner, function () use ($affiliateId, $offerId): AffiliateOfferLink {
+            return (new User)->getConnection()->transaction(function () use ($affiliateId, $offerId): AffiliateOfferLink {
+                User::query()->whereKey($affiliateId)->lockForUpdate()->firstOrFail();
 
-        return $this->links->execute((string) $this->resolveOffer($offerId)->getKey(), $affiliateId, [
-            'metadata' => ['created_from' => 'auto_default'],
-        ]);
+                $existing = AffiliateOfferLink::query()->withoutOwnerScope()
+                    ->where('affiliate_id', $affiliateId)
+                    ->where('offer_id', $offerId)
+                    ->orderBy('created_at')
+                    ->orderBy('id')
+                    ->first();
+
+                return $existing ?? $this->links->execute($offerId, $affiliateId, [
+                    'metadata' => ['created_from' => 'auto_default'],
+                ]);
+            });
+        });
     }
 
     /**
@@ -245,6 +267,18 @@ final class AffiliateMarketplaceService
         }
 
         return $filtered === [] ? null : http_build_query($filtered);
+    }
+
+    public function creativePayload(string $affiliateId, string $offerId, string $creativeId): array
+    {
+        $offer = $this->resolveOffer($offerId);
+
+        abort_unless(AffiliateOfferCreative::query()->withoutOwnerScope()->whereKey($creativeId)->where('offer_id', $offer->getKey())->where('is_active', true)->exists(), 404);
+        abort_unless(AffiliateOfferApplication::query()->withoutOwnerScope()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->where('status', ApplicationStatus::Approved)->exists(), 403);
+
+        $link = app(CreateCreativeLink::class)->execute($creativeId, $affiliateId);
+
+        return app(CreativePayloadQuery::class)->execute($creativeId, (string) $link->getKey());
     }
 
     public function offerTrackingUrl(AffiliateOfferLink $link): string

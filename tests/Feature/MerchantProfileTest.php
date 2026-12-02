@@ -5,6 +5,8 @@ use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\CommerceSupport\Support\OwnerContext;
+use AIArmada\Contacting\Features\ContactMethods\Actions\CreateContactMethodAction;
+use AIArmada\Contacting\Features\SocialProfiles\Actions\CreateSocialProfileAction;
 use App\Livewire\MarketplacePage;
 use App\Livewire\MerchantProfilePage;
 use App\Models\User;
@@ -72,9 +74,9 @@ test('profile shows public contact methods and social profiles only', function (
     $site = profileSite(['owner_type' => $merchant->getMorphClass(), 'owner_id' => $merchant->getKey()]);
 
     OwnerContext::withOwner($merchant, function () use ($site): void {
-        $site->addContactMethod(['type' => 'email', 'purpose' => 'support', 'value' => 'support@example.com', 'is_public' => true]);
-        $site->addContactMethod(['type' => 'phone', 'purpose' => 'admin', 'value' => '+60123456789', 'is_public' => false]);
-        $site->addSocialProfile(['platform' => 'instagram', 'handle' => 'cellmaxx', 'url' => 'https://instagram.com/cellmaxx', 'is_public' => true]);
+        app(CreateContactMethodAction::class)->execute($site, ['type' => 'email', 'purpose' => 'support', 'value' => 'support@example.com', 'is_public' => true]);
+        app(CreateContactMethodAction::class)->execute($site, ['type' => 'phone', 'purpose' => 'admin', 'value' => '+60123456789', 'is_public' => false]);
+        app(CreateSocialProfileAction::class)->execute($site, ['platform' => 'instagram', 'handle' => 'cellmaxx', 'url' => 'https://instagram.com/cellmaxx', 'is_public' => true]);
     });
 
     $this->actingAs($user)->get(route('merchants.show', $site))

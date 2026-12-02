@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Features\Sites\Actions\RegisterSite;
+use AIArmada\AffiliateNetwork\Features\Sites\Actions\UpdateSite;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\SubmitOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Actions\UpdateOffer;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
@@ -32,6 +33,7 @@ final class AffiliateMerchantService
 {
     public function __construct(
         private readonly RegisterSite $registerSite,
+        private readonly UpdateSite $updateSite,
         private readonly SubmitOffer $submitOffer,
         private readonly UpdateOffer $updateOffer,
         private readonly ApproveApplication $approveApplication,
@@ -230,15 +232,13 @@ final class AffiliateMerchantService
                 abort(422, 'The catalog URL must be a valid URL.');
             }
 
-            $site->catalog_url = $catalogUrl;
+            $input = ['name' => $site->name, 'domain' => $site->domain, 'catalog_url' => $catalogUrl];
 
             if (isset($data['catalog_token']) && is_string($data['catalog_token']) && mb_trim($data['catalog_token']) !== '') {
-                $site->catalog_token_encrypted = encrypt(mb_trim($data['catalog_token']));
+                $input['catalog_token'] = mb_trim($data['catalog_token']);
             }
 
-            $site->save();
-
-            return $site->refresh();
+            return $this->updateSite->execute($site, $input);
         });
     }
 
