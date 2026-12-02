@@ -80,4 +80,4 @@ Test-only pieces (safe to remove):
   authenticate with their site catalog token. Conversion requests include `network_clicked_at` (ISO 8601) and `engine_touch_at` (ISO 8601 or explicit null) for Commerce last-touch attribution.
 - Tracking destinations must belong to the verified merchant domain.
 
-Commerce provisions dependency tables; Rizq does not duplicate these migrations. CI verifies a fresh SQLite schema using `composer install`. Existing deployments need a separate schema assessment before any migration.
+Commerce provisions dependency tables; Rizq does not duplicate these migrations. CI verifies fresh SQLite and PostgreSQL 17 schemas, locked dependency installation, and the full test suite on both engines. Existing deployments need a separate schema assessment before any migration.
