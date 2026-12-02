@@ -135,3 +135,20 @@ test('merchant offer details paginate pending applications and preserve ownershi
     expect(fn () => $service->offerDetailsFor($intruder, (string) $offer->getKey()))
         ->toThrow(HttpException::class);
 });
+
+test('marketplace card artwork ignores inactive creatives', function (): void {
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = AffiliateOffer::factory()->published()->forSite($site)->create(['visibility' => 'public']);
+
+    $inactive = \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative::factory()->forOffer($offer)->create([
+        'type' => 'banner', 'is_active' => false, 'sort_order' => 0,
+    ]);
+    $active = \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative::factory()->forOffer($offer)->create([
+        'type' => 'banner', 'is_active' => true, 'sort_order' => 1,
+    ]);
+
+    $result = app(AffiliateMarketplaceService::class)->paginatePublicOffersForSite($site)->items()[0];
+
+    expect($result->creatives->modelKeys())->toBe([$active->getKey()])
+        ->and($result->creatives->modelKeys())->not->toContain($inactive->getKey());
+});

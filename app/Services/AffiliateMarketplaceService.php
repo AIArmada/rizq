@@ -396,7 +396,7 @@ final class AffiliateMarketplaceService
             ->where('link_rank', 1)
             ->select('id');
 
-        foreach (AffiliateOfferLink::query()->whereIn('id', $firstIds)->with('link')->get() as $link) {
+        foreach (AffiliateOfferLink::query()->whereIn('id', $firstIds)->with(['link' => fn ($query) => $query->withoutOwnerScope()])->get() as $link) {
             $urls[(string) $link->offer_id] = $this->offerTrackingUrl($link);
         }
 
@@ -468,6 +468,7 @@ final class AffiliateMarketplaceService
 
     public function offerTrackingUrl(AffiliateOfferLink $link): string
     {
+        $link->loadMissing(['link' => fn ($query) => $query->withoutOwnerScope()]);
         $tracked = $link->link;
 
         if ($tracked === null) {
