@@ -227,7 +227,7 @@ test('invitation tokens gate applying to private offers and reject another creat
         ->actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
         ->assertSee('Token Gated Deal')
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->assertSee('Offer approved');
 
     expect(AffiliateOfferApplication::query()

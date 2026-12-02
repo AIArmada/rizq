@@ -213,7 +213,7 @@ test('link studio persists sub ids one two and three', function (): void {
         ->set('linkCampaign', 'summer-campaign')
         ->set('linkSub2', 'newsletter')
         ->set('linkSub3', 'hero-banner')
-        ->call('createOfferLink', (string) $offer->getKey())
+        ->call('createOfferLink')
         ->assertSee('Your new tracked link');
 
     $link = AffiliateOfferLink::query()->where('sub_id', 'summer-campaign')->firstOrFail();
