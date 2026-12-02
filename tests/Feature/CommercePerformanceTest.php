@@ -193,3 +193,13 @@ test('click trend groups clicks by the configured local day rather than UTC midn
 
     expect(array_column(app(AffiliateDashboardService::class)->clicksTrend((string) $creator->getKey(), 2), 'value'))->toBe([1, 1]);
 });
+
+test('filament date time formatting uses local display time while storage stays UTC', function (): void {
+    expect(config('app.timezone'))->toBe('UTC')
+        ->and(\Filament\Support\Facades\FilamentTimezone::get())->toBe(config('app.display_timezone'));
+
+    $column = \Filament\Tables\Columns\TextColumn::make('created_at')->dateTime('Y-m-d H:i');
+    expect($column->formatState('2026-12-02 16:00:00'))->toBe(
+        \Carbon\CarbonImmutable::parse('2026-12-02 16:00:00', 'UTC')->setTimezone(config('app.display_timezone'))->format('Y-m-d H:i')
+    );
+});

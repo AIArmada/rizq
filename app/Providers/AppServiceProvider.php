@@ -6,6 +6,7 @@ use AIArmada\AffiliateNetwork\Events\ApplicationApproved;
 use AIArmada\CommerceSupport\Support\PublicHttpUrlGuard;
 use App\Listeners\MintDefaultOfferLink;
 use App\Models\User;
+use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        FilamentTimezone::set(config('app.display_timezone'));
+
         // Rizq's source of truth for operators is the is_admin flag. Admins
         // keep full console access; everyone else falls through to defaults.
         Gate::before(fn (object $user): ?bool => $user instanceof User && $user->is_admin ? true : null);
