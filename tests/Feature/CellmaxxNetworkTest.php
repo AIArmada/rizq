@@ -1,9 +1,10 @@
 <?php
 
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\CreatorBalances;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorBalancesQuery;
+use AIArmada\AffiliateNetwork\Data\OfferSource;
 use AIArmada\CommerceSupport\Support\PublicHttpUrlGuard;
 use App\Models\User;
 use App\Services\AffiliateMarketplaceService;
@@ -44,7 +45,7 @@ test('reference merchant catalog creates a published offer without generating fi
 
     $offer = AffiliateOffer::query()->firstOrFail();
     expect($offer->rate_base_bp)->toBe(1500);
-    expect($offer->source)->toBe('mirrored');
+    expect($offer->source)->toBe(OfferSource::Mirrored);
     expect($offer->isActive())->toBeTrue();
     expect($offer->site->owner->email)->toBe('merchant@cellmaxx.test');
     $this->assertDatabaseCount($offer->getTable(), 1);
@@ -83,8 +84,8 @@ test('a CellMaxx order credits the creator once and remains reconciled after dup
     $this->postJson('/api/affiliate-network/conversions', $payload, ['Authorization' => 'Bearer test-merchant-token'])
         ->assertOk()->assertJsonPath('duplicate', true);
 
-    expect(app(CreatorBalances::class)->for((string) $creator->id))->toBe(['MYR' => 13215]);
+    expect(app(CreatorBalancesQuery::class)->for((string) $creator->id)['MYR']->payableMinor)->toBe(13215);
     expect($link->refresh()->conversions)->toBe(1);
-    expect($link->affiliate->is($creator))->toBeTrue();
+    expect((string) $link->affiliate_id)->toBe((string) $creator->getKey());
     $this->actingAs($creator)->get('/affiliate')->assertSee('RM 132.15');
 });

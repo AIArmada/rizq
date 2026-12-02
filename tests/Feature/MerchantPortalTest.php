@@ -1,10 +1,11 @@
 <?php
 
-use AIArmada\AffiliateNetwork\Enums\ApplicationStatus;
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\OfferManagementService;
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Data\SiteStatus;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
 use App\Livewire\MerchantDashboardPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;
@@ -33,7 +34,7 @@ test('merchant registers a site and sees it pending', function (): void {
 
     $site = AffiliateSite::query()->where('domain', 'merchant-portal.example')->firstOrFail();
 
-    expect($site->status)->toBe(AffiliateSite::STATUS_PENDING)
+    expect($site->status)->toBe(SiteStatus::Pending)
         ->and($site->owner_type)->toBe($user->getMorphClass())
         ->and((string) $site->owner_id)->toBe((string) $user->getKey());
 });
@@ -114,8 +115,8 @@ test('merchant self-approves an application to their offer', function (): void {
     ]);
     $affiliate = User::factory()->create();
 
-    app(OfferManagementService::class)
-        ->applyForOffer($offer, (string) $affiliate->getKey(), 'Please approve me.');
+    app(ApplyToOffer::class)
+        ->execute((string) $offer->getKey(), (string) $affiliate->getKey(), 'Please approve me.');
 
     $application = AffiliateOfferApplication::query()
         ->where('offer_id', $offer->getKey())

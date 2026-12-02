@@ -1,13 +1,13 @@
 <?php
 
-use AIArmada\AffiliateNetwork\Enums\ApplicationStatus;
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferCreative;
-use AIArmada\AffiliateNetwork\Models\AffiliateOfferLink;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\NetworkBooks;
-use AIArmada\AffiliateNetwork\Services\OfferLinkService;
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\RecordNetworkConversion;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\MarketplaceOfferPage;
 use App\Livewire\MarketplacePage;
@@ -192,9 +192,9 @@ test('dashboard offers link to the offer page', function (): void {
 test('conversion receipts link to live offers', function (): void {
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false]);
-    $link = app(OfferLinkService::class)->createLink($offer, (string) $user->getKey());
+    $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
 
-    app(NetworkBooks::class)->post($link, 10000, 'MYR', 'RIZQ-LINK-1');
+    app(RecordNetworkConversion::class)->execute((string) $link->offer_id, (string) $link->affiliate_id, 10000, 'MYR', 'RIZQ-LINK-1', linkId: (string) $link->getKey());
 
     $this->actingAs($user)->get(route('affiliate.dashboard'))
         ->assertOk()

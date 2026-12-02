@@ -1,9 +1,9 @@
 <?php
 
-use AIArmada\AffiliateNetwork\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Models\AffiliateSite;
-use AIArmada\AffiliateNetwork\Services\NetworkBooks;
-use AIArmada\AffiliateNetwork\Services\OfferLinkService;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\RecordNetworkConversion;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
 use App\Services\AffiliateDashboardService;
@@ -53,7 +53,7 @@ test('dashboard offer links are clean and redirect', function (): void {
         'visibility' => 'public',
         'requires_approval' => false,
     ]);
-    app(OfferLinkService::class)->createLink($offer, (string) $user->getKey());
+    app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
 
     $displayUrl = app(AffiliateDashboardService::class)
         ->links((string) $user->getKey())
@@ -97,9 +97,9 @@ test('dashboard summary derives earnings from posted legs', function (): void {
         'network_fee_bp' => 0,
         'requires_approval' => false,
     ]);
-    $link = app(OfferLinkService::class)->createLink($offer, (string) $user->getKey());
+    $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
 
-    app(NetworkBooks::class)->post($link, 10000, 'MYR', 'RIZQ-EARN-1');
+    app(RecordNetworkConversion::class)->execute((string) $link->offer_id, (string) $link->affiliate_id, 10000, 'MYR', 'RIZQ-EARN-1', linkId: (string) $link->getKey());
 
     $summary = app(AffiliateDashboardService::class)->summary((string) $user->getKey());
 
