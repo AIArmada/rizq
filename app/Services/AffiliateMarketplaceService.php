@@ -344,13 +344,15 @@ final class AffiliateMarketplaceService
     {
         $offer = $this->accessibleOffer($offerId, $affiliateId, $invitationToken);
 
-        if ($invitationToken !== null && $invitationToken !== '') {
-            $invitation = $this->findActiveInvitation($invitationToken, $affiliateId);
+        try {
+            return $this->applyToOffer->execute((string) $offer->getKey(), $affiliateId, $reason, $invitationToken);
+        } catch (RuntimeException $exception) {
+            if ($exception->getMessage() === 'Invitation is no longer valid.') {
+                abort(404, $exception->getMessage());
+            }
 
-            abort_unless($invitation instanceof AffiliateOfferInvitation && (string) $invitation->offer_id === (string) $offer->getKey(), 404);
+            throw $exception;
         }
-
-        return $this->applyToOffer->execute((string) $offer->getKey(), $affiliateId, $reason, $invitationToken);
     }
 
     public function ensureDefaultLink(string $affiliateId, string $offerId): AffiliateOfferLink

@@ -307,3 +307,35 @@ test('public offer applications reject foreign and unrelated invitation tokens',
     expect(AffiliateOfferApplication::query()->where('affiliate_id', $user->id)->where('offer_id', $offer->getKey())->exists())->toBeFalse()
         ->and($marketplace->applyToOffer((string) $user->id, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
 });
+
+test('public offer invitation tokens are consumed once by canonical enrollment', function (): void {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = discoveryOffer($site, ['requires_approval' => true]);
+    $invitation = AffiliateOfferInvitation::factory()->forOffer($offer)->pending()->create([
+        'affiliate_id' => null,
+        'auto_approve' => true,
+    ]);
+
+    $marketplace = app(AffiliateMarketplaceService::class);
+    $this->actingAs($user);
+
+    $application = $marketplace->applyToOffer((string) $user->id, (string) $offer->getKey(), invitationToken: $invitation->token);
+
+    expect($application->status)->toBe(ApplicationStatus::Approved)
+        ->and($application->invitation_id)->toBe($invitation->getKey())
+        ->and($invitation->refresh()->accepted_at)->not->toBeNull();
+
+    $this->actingAs($other);
+
+    try {
+        $marketplace->applyToOffer((string) $other->id, (string) $offer->getKey(), invitationToken: $invitation->token);
+        $this->fail('Consumed invitation must not be accepted.');
+    } catch (HttpException $exception) {
+        expect($exception->getStatusCode())->toBe(404);
+    }
+
+    expect(AffiliateOfferApplication::query()->where('affiliate_id', $other->id)->where('offer_id', $offer->getKey())->exists())->toBeFalse()
+        ->and($marketplace->applyToOffer((string) $other->id, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
+});
