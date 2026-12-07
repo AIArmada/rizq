@@ -344,6 +344,12 @@ final class AffiliateMarketplaceService
     {
         $offer = $this->accessibleOffer($offerId, $affiliateId, $invitationToken);
 
+        if ($invitationToken !== null && $invitationToken !== '') {
+            $invitation = $this->findActiveInvitation($invitationToken, $affiliateId);
+
+            abort_unless($invitation instanceof AffiliateOfferInvitation && (string) $invitation->offer_id === (string) $offer->getKey(), 404);
+        }
+
         return $this->applyToOffer->execute((string) $offer->getKey(), $affiliateId, $reason, $invitationToken);
     }
 
