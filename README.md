@@ -6,7 +6,7 @@ Rizq is a creator-first affiliate network for turning trusted recommendations in
 
 - Laravel 13.45+ and PHP 8.6+
 - Livewire 4 with Tailwind CSS 4 and Vite
-- Filament 5.11.1+ admin panel
+- Filament 5.12.5+ admin panel
 - AIArmada `affiliate-network` on `dev-main` (standalone marketplace; no engine install)
 - AIArmada Filament adapter plus Commerce Support and Links
 - Pest 5, Laravel Pint, and Laravel Boost
@@ -80,4 +80,4 @@ Test-only pieces (safe to remove):
   authenticate with their site catalog token. Conversion requests include `network_clicked_at` (ISO 8601) and `engine_touch_at` (ISO 8601 or explicit null) for Commerce last-touch attribution.
 - Tracking destinations must belong to the verified merchant domain.
 
-Commerce provisions dependency tables; Rizq does not duplicate these migrations. CI verifies fresh SQLite and PostgreSQL 17 schemas, locked dependency installation, and the full test suite on both engines. Users and session user references use UUID identifiers; application and PostgreSQL connections use UTC for consistent time comparisons. Creator dashboard calendar days, merchant promotion and coupon inputs, and workspace and Filament timestamp labels use `APP_DISPLAY_TIMEZONE` (Asia/Kuala_Lumpur by default). Existing deployments with integer user IDs require a separate schema assessment and are not supported by the fresh-schema migration path. No backfill or compatibility layer is included.
+Commerce provisions dependency tables; Rizq does not duplicate these migrations. CI verifies a fresh PostgreSQL 19 schema, locked dependency installation, and the full test suite. Users and session user references use UUID identifiers; application and PostgreSQL connections use UTC for consistent time comparisons. Creator dashboard calendar days, merchant promotion and coupon inputs, and workspace and Filament timestamp labels use `APP_DISPLAY_TIMEZONE` (Asia/Kuala_Lumpur by default). PostgreSQL 19 is the sole supported database engine; the fresh schema uses UUIDs without backfills or compatibility layers.
