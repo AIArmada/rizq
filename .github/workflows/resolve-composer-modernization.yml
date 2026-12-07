@@ -1,0 +1,145 @@
+name: Resolve Composer modernization
+
+on:
+  push:
+    branches: [chore/composer-dependency-modernization]
+    paths:
+      - .github/workflows/resolve-composer-modernization.yml
+      - composer.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: composer-modernization-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Checkout exact merged Commerce source
+        run: |
+          git init ../commerce
+          git -C ../commerce remote add origin https://github.com/AIArmada/commerce.git
+          git -C ../commerce fetch --depth 1 origin 98edb9fd4e79963d72979d7aed043bc928f70b62
+          git -C ../commerce checkout -B main FETCH_HEAD
+          test "$(git -C ../commerce rev-parse HEAD)" = "98edb9fd4e79963d72979d7aed043bc928f70b62"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.6'
+          tools: composer:2.11.3
+          coverage: none
+          extensions: bcmath, exif, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, redis, curl, zip
+      - name: Resolve stable dependencies and raise direct version floors
+        env:
+          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
+        run: |
+          php -v
+          php -r 'if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6 || PHP_VERSION_ID < 80600 || PHP_EXTRA_VERSION !== "") { exit(1); }'
+          python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+          
+          manifest = Path("composer.json")
+          lock = Path("composer.lock")
+          data = json.loads(manifest.read_text())
+          data["require"]["php"] = "^8.6"
+          
+          def write():
+              manifest.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n")
+          
+          def resolve():
+              return subprocess.run(["composer", "update", "--no-install", "--no-scripts", "--no-plugins", "--no-interaction", "--no-progress"], check=False)
+          
+          def outdated():
+              result = subprocess.run(["composer", "outdated", "--locked", "--direct", "--format=json", "--no-interaction", "--no-plugins"], check=True, stdout=subprocess.PIPE, text=True)
+              return json.loads(result.stdout).get("installed", [])
+          
+          write()
+          if resolve().returncode:
+              raise SystemExit("Initial modernization dependency resolution failed")
+          
+          for item in outdated():
+              name = item.get("name", "")
+              latest = item.get("latest", "").removeprefix("v")
+              if name.startswith("aiarmada/") or not re.fullmatch(r"\d+\.\d+\.\d+", latest):
+                  continue
+              section = next((s for s in ("require", "require-dev") if name in data.get(s, {})), None)
+              if section is None or not data[section][name].startswith("^"):
+                  continue
+              previous = data[section][name]
+              candidate = "^" + latest
+              if previous == candidate:
+                  continue
+              saved_lock = lock.read_bytes()
+              data[section][name] = candidate
+              write()
+              if resolve().returncode:
+                  data[section][name] = previous
+                  write()
+                  lock.write_bytes(saved_lock)
+                  print(f"BLOCKED {name}: {candidate}; retained {previous}")
+              else:
+                  print(f"UPGRADED {name}: {previous} -> {candidate}")
+          
+          locked = json.loads(lock.read_text())
+          versions = {p["name"]: p["version"].removeprefix("v") for p in locked["packages"] + locked["packages-dev"]}
+          for section in ("require", "require-dev"):
+              for name, constraint in data.get(section, {}).items():
+                  version = versions.get(name, "")
+                  if constraint.startswith("^") and re.fullmatch(r"\d+\.\d+\.\d+", version):
+                      data[section][name] = "^" + version
+          unstable = {name: version for name, version in versions.items() if not name.startswith("aiarmada/") and (version.startswith("dev-") or re.search(r"(?:alpha|beta|rc|dev)", version, re.I))}
+          if unstable:
+              raise SystemExit(f"Unexpected external prerelease dependencies: {unstable}")
+          write()
+          print(f"Locked {len(versions)} dependencies; external prereleases: 0")
+          PY
+          composer update --lock --no-install --no-scripts --no-plugins --no-interaction --no-progress
+          composer validate --no-check-publish
+          composer check-platform-reqs --lock
+          composer audit --locked
+          composer outdated --locked --direct --format=json --no-interaction --no-plugins > "$RUNNER_TEMP/composer-outdated.json"
+          jq '[.installed[]? | {name, version, latest, "latest-status": .["latest-status"]}]' "$RUNNER_TEMP/composer-outdated.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: composer-modernization
+          path: |
+            composer.json
+            composer.lock
+          retention-days: 1
+          if-no-files-found: error
+  commit:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Verify branch head
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@v8
+        with:
+          name: composer-modernization
+          path: "${{ runner.temp }}/resolved"
+      - name: Commit generated metadata and remove temporary workflow
+        run: |
+          jq -e 'has("content-hash") and (.packages | type == "array") and (."packages-dev" | type == "array")' "$RUNNER_TEMP/resolved/composer.lock"
+          cp "$RUNNER_TEMP/resolved/composer.json" composer.json
+          cp "$RUNNER_TEMP/resolved/composer.lock" composer.lock
+          git add -- composer.json composer.lock
+          git rm .github/workflows/resolve-composer-modernization.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore: resolve Composer dependencies on stable PHP 8.6'
+          git push origin HEAD:refs/heads/chore/composer-dependency-modernization

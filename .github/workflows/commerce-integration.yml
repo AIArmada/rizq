@@ -51,8 +51,13 @@ jobs:
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extensions: intl, mbstring, pdo_pgsql, gd, zip, bcmath
+
+      - name: Verify stable PHP 8.6 runtime
+        run: |
+          php -v
+          php -r 'if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6 || PHP_EXTRA_VERSION !== "") { exit(1); }'
           tools: composer:v2
           coverage: none
       - uses: actions/setup-node@v6
