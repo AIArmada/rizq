@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fbff28196d2f2be9a15f2548100df0d8",
+    "content-hash": "f990fcb4806f17c66da084fe1fcf05df",
     "packages": [
         {
             "name": "aiarmada/affiliate-network",
@@ -15107,7 +15107,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.5"
+        "php": "^8.6"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"

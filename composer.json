@@ -51,7 +51,7 @@
         }
     ],
     "require": {
-        "php": "^8.5",
+        "php": "^8.6",
         "aiarmada/affiliate-network": "dev-main",
         "aiarmada/filament-affiliate-network": "dev-main",
         "filament/filament": "^5.12.5",
