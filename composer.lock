@@ -12,12 +12,12 @@
             "dist": {
                 "type": "path",
                 "url": "../commerce/packages/affiliate-network",
-                "reference": "1180b046669429dc3e0f12a176a61a57da4be8e6"
+                "reference": "9ef0ee67d5222b77b20f8ba0400e9485958156fd"
             },
             "require": {
                 "aiarmada/commerce-support": "self.version",
                 "aiarmada/links": "self.version",
-                "php": "^8.5",
+                "php": "^8.6",
                 "spatie/laravel-medialibrary": "^11.23.15"
             },
             "suggest": {
@@ -70,7 +70,7 @@
             "dist": {
                 "type": "path",
                 "url": "../commerce/packages/commerce-support",
-                "reference": "ef9c494742150f4677a6f48ac57885d6b30f95b1"
+                "reference": "5366974e5cd38dad23513c096f5966d2d84d1a62"
             },
             "require": {
                 "akaunting/laravel-money": "^6.1.0",
@@ -84,7 +84,7 @@
                 "lorisleiva/laravel-actions": "^2.13.0",
                 "nunomaduro/essentials": "^1.2.0",
                 "owen-it/laravel-auditing": "^14.0.7",
-                "php": "^8.5",
+                "php": "^8.6",
                 "spatie/laravel-activitylog": "^5.1.6",
                 "spatie/laravel-data": "^4.23.1",
                 "spatie/laravel-health": "^1.42.0",
@@ -156,14 +156,14 @@
             "dist": {
                 "type": "path",
                 "url": "../commerce/packages/filament-affiliate-network",
-                "reference": "660baebdc9c131602b435bdbf5a508f80ca175d5"
+                "reference": "4ba37724f49abec4ff5d011600a0c540701e5e31"
             },
             "require": {
                 "aiarmada/affiliate-network": "self.version",
                 "aiarmada/commerce-support": "self.version",
                 "filament/filament": "^5.12.5",
                 "filament/spatie-laravel-media-library-plugin": "^5.12.5",
-                "php": "^8.5"
+                "php": "^8.6"
             },
             "suggest": {
                 "aiarmada/filament-affiliates": "Optional integration"
@@ -213,13 +213,13 @@
             "dist": {
                 "type": "path",
                 "url": "../commerce/packages/links",
-                "reference": "c56ce3606e8113568c1a3fb45da1511a67316af9"
+                "reference": "5889756de493cb19d2f185f6b38f8f53a0fe0eb7"
             },
             "require": {
                 "aiarmada/commerce-support": "self.version",
                 "lorisleiva/laravel-actions": "^2.13.0",
                 "matomo/device-detector": "^6.5.2",
-                "php": "^8.5",
+                "php": "^8.6",
                 "spatie/laravel-package-tools": "^1.93.3"
             },
             "require-dev": {
