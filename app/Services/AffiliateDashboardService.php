@@ -309,10 +309,7 @@ final class AffiliateDashboardService
 
     public function money(int $minor, string $currency = 'MYR'): string
     {
-        $symbols = ['MYR' => 'RM', 'USD' => '$', 'SGD' => 'S$', 'EUR' => '€', 'GBP' => '£'];
-        $symbol = $symbols[strtoupper($currency)] ?? strtoupper($currency);
-
-        return $symbol.' '.MoneyFormatter::decimalFromMinor($minor, $currency);
+        return rtrim(MoneyFormatter::symbol($currency)).' '.MoneyFormatter::decimalFromMinor($minor, $currency);
     }
 
     private function decorateLink(AffiliateOfferLink $link): AffiliateOfferLink
