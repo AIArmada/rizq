@@ -238,22 +238,29 @@ final class AffiliateMarketplaceService
 
     public function acceptInvitation(string $token, string $affiliateId): AffiliateOfferApplication
     {
-        if (! $this->findActiveInvitation($token, $affiliateId) instanceof AffiliateOfferInvitation) {
+        try {
+            return $this->acceptOfferInvitation->execute($token, $affiliateId);
+        } catch (RuntimeException $exception) {
+            if ($exception->getMessage() !== 'Invitation is no longer valid.') {
+                throw $exception;
+            }
+
             $existing = AffiliateOfferInvitation::query()
                 ->withoutOwnerScope()
                 ->where('token', $token)
                 ->first();
 
             abort_if(
-                $existing instanceof AffiliateOfferInvitation && $existing->isActive(),
+                $existing instanceof AffiliateOfferInvitation
+                    && $existing->isActive()
+                    && $existing->affiliate_id !== null
+                    && (string) $existing->affiliate_id !== $affiliateId,
                 403,
                 'This invitation belongs to another creator.',
             );
 
-            abort(404, 'Invitation is no longer valid.');
+            abort(404, $exception->getMessage());
         }
-
-        return $this->acceptOfferInvitation->execute($token, $affiliateId);
     }
 
     public function accessibleOffer(string $offerId, string $affiliateId, ?string $invitationToken = null): AffiliateOffer

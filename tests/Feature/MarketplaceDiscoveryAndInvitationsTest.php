@@ -329,11 +329,16 @@ test('public offer invitation tokens are consumed once by canonical enrollment',
 
     $this->actingAs($other);
 
-    try {
-        $marketplace->applyToOffer((string) $other->id, (string) $offer->getKey(), invitationToken: $invitation->token);
-        $this->fail('Consumed invitation must not be accepted.');
-    } catch (HttpException $exception) {
-        expect($exception->getStatusCode())->toBe(404);
+    foreach ([
+        fn () => $marketplace->applyToOffer((string) $other->id, (string) $offer->getKey(), invitationToken: $invitation->token),
+        fn () => $marketplace->acceptInvitation($invitation->token, (string) $other->id),
+    ] as $attempt) {
+        try {
+            $attempt();
+            $this->fail('Consumed invitation must not be accepted.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBe(404);
+        }
     }
 
     expect(AffiliateOfferApplication::query()->where('affiliate_id', $other->id)->where('offer_id', $offer->getKey())->exists())->toBeFalse()
