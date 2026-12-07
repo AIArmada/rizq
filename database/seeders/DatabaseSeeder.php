@@ -130,7 +130,6 @@ class DatabaseSeeder extends Seeder
 
             if (! $networkLink instanceof AffiliateOfferLink) {
                 $networkLink = $createOfferLink->execute((string) $offer->getKey(), $nadiyaId, ['sub_id' => 'seed']);
-                $networkLink->forceFill(['clicks' => random_int(42, 180)])->save();
             }
 
             foreach ([89900, 45900] as $index => $revenue) {
