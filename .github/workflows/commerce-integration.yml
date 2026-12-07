@@ -46,15 +46,19 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: AIArmada/commerce
-          ref: c78acb5d905c4758751c1a0eba3c5fd9a68af74e
+          ref: 98edb9fd4e79963d72979d7aed043bc928f70b62
           path: commerce
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5'
+          php-version: '8.6'
           extensions: intl, mbstring, pdo_pgsql, gd, zip, bcmath
           tools: composer:v2
           coverage: none
+      - name: Verify stable PHP 8.6 runtime
+        run: |
+          php -v
+          php -r 'if (PHP_MAJOR_VERSION !== 8 || PHP_MINOR_VERSION !== 6 || PHP_EXTRA_VERSION !== "") { exit(1); }'
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
