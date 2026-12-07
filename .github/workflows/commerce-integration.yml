@@ -82,6 +82,10 @@ jobs:
       - name: Verify fresh schema
         working-directory: rizq
         run: php artisan migrate:fresh --force
+      - name: Commerce source inventory (temporary audit)
+        working-directory: rizq
+        run: php tools/commerce-source-inventory.php
+
       - name: Run test suite
         working-directory: rizq
         run: php artisan test
