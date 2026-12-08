@@ -282,3 +282,65 @@ test('marketplace uses canonical cursor pages and resets them when filters chang
         ->assertSet('discoveryCursor', null)
         ->assertSet('nextDiscoveryCursor', null);
 });
+
+test('public offer applications reject foreign and unrelated invitation tokens', function (): void {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = discoveryOffer($site, ['requires_approval' => true]);
+    $unrelated = discoveryOffer($site, ['requires_approval' => true]);
+    $foreign = AffiliateOfferInvitation::factory()->forOffer($offer)->forAffiliateId((string) $other->id)->pending()->create(['auto_approve' => true]);
+    $wrongOffer = AffiliateOfferInvitation::factory()->forOffer($unrelated)->forAffiliateId((string) $user->id)->pending()->create(['auto_approve' => true]);
+
+    $this->actingAs($user);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    foreach ([$foreign, $wrongOffer] as $invitation) {
+        try {
+            $marketplace->applyToOffer((string) $user->id, (string) $offer->getKey(), invitationToken: (string) $invitation->token);
+            $this->fail('Invalid invitation must not be accepted.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBe(404);
+        }
+    }
+
+    expect(AffiliateOfferApplication::query()->where('affiliate_id', $user->id)->where('offer_id', $offer->getKey())->exists())->toBeFalse()
+        ->and($marketplace->applyToOffer((string) $user->id, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
+});
+
+test('public offer invitation tokens are consumed once by canonical enrollment', function (): void {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $site = AffiliateSite::factory()->verified()->create();
+    $offer = discoveryOffer($site, ['requires_approval' => true]);
+    $invitation = AffiliateOfferInvitation::factory()->forOffer($offer)->pending()->create([
+        'affiliate_id' => null,
+        'auto_approve' => true,
+    ]);
+
+    $marketplace = app(AffiliateMarketplaceService::class);
+    $this->actingAs($user);
+
+    $application = $marketplace->applyToOffer((string) $user->id, (string) $offer->getKey(), invitationToken: $invitation->token);
+
+    expect($application->status)->toBe(ApplicationStatus::Approved)
+        ->and($application->invitation_id)->toBe($invitation->getKey())
+        ->and($invitation->refresh()->accepted_at)->not->toBeNull();
+
+    $this->actingAs($other);
+
+    foreach ([
+        fn () => $marketplace->applyToOffer((string) $other->id, (string) $offer->getKey(), invitationToken: $invitation->token),
+        fn () => $marketplace->acceptInvitation($invitation->token, (string) $other->id),
+    ] as $attempt) {
+        try {
+            $attempt();
+            $this->fail('Consumed invitation must not be accepted.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBe(404);
+        }
+    }
+
+    expect(AffiliateOfferApplication::query()->where('affiliate_id', $other->id)->where('offer_id', $offer->getKey())->exists())->toBeFalse()
+        ->and($marketplace->applyToOffer((string) $other->id, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
+});
