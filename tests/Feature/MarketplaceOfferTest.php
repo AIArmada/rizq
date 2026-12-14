@@ -336,7 +336,11 @@ test('branded links fall back to the automatic handle', function (): void {
 
     $link = AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->whereHas('link', fn ($query) => $query->whereNotNull('slug_prefix'))->firstOrFail();
 
-    expect($link->link->slug_prefix)->toStartWith('creator-');
+    $affiliateId = app(CreatorIdentity::class)->for($user);
+    $handle = OwnerContext::withOwner($user, fn (): string => app(AffiliateMarketplaceService::class)->affiliateHandle($affiliateId));
+
+    expect($handle)->not->toBeEmpty()
+        ->and($link->link->slug_prefix)->toBe($handle);
 });
 
 test('unknown link styles fall back to short links', function (): void {
