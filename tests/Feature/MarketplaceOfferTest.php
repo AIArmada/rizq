@@ -1,6 +1,9 @@
 <?php
 
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use App\Services\CreatorIdentity;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
@@ -24,18 +27,22 @@ uses(TestCase::class, RefreshDatabase::class);
 
 function offerPageSite(array $attributes = []): AffiliateSite
 {
-    return AffiliateSite::factory()->verified()->create([
+    $merchant = isset($attributes['owner_id'])
+        ? User::query()->findOrFail($attributes['owner_id'])
+        : User::factory()->create();
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'offerpage-'.Str::random(8).'.example',
         ...$attributes,
-    ]);
+    ]));
 }
 
 function offerPageOffer(AffiliateSite $site, array $attributes = []): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create([
+    return OwnerContext::withOwner(OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id), fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create([
         'visibility' => 'public',
         ...$attributes,
-    ]);
+    ]));
 }
 
 test('guests are redirected to login', function (): void {
@@ -62,11 +69,11 @@ test('offer page shows details, merchant link, and terms', function (): void {
 test('draft, private, and unverified-site offers return 404', function (): void {
     $user = User::factory()->create();
     $site = offerPageSite();
-    $draft = AffiliateOffer::factory()->draft()->forSite($site)->create(['visibility' => 'public']);
+    $draft = OwnerContext::withOwner(OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id), fn (): AffiliateOffer => AffiliateOffer::factory()->draft()->forSite($site)->create(['visibility' => 'public']));
     $private = offerPageOffer($site, ['visibility' => 'private']);
-    $unverifiedSite = AffiliateSite::factory()->pending()->create([
+    $unverifiedSite = OwnerContext::withOwner(User::factory()->create(), fn (): AffiliateSite => AffiliateSite::factory()->pending()->create([
         'domain' => 'offerpage-pending-'.Str::random(8).'.example',
-    ]);
+    ]));
     $unverified = offerPageOffer($unverifiedSite);
 
     $this->actingAs($user)->get(route('marketplace.offers.show', $draft))->assertNotFound();
@@ -79,30 +86,34 @@ test('creative gallery shows active assets with copy actions', function (): void
 
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite());
-    $hero = AffiliateOfferCreative::factory()->forOffer($offer)->create([
-        'type' => 'banner',
-        'name' => 'Hero banner',
-        'width' => 1200,
-        'height' => 628,
-        'is_active' => true,
-    ]);
-    $hero->addMedia(UploadedFile::fake()->image('hero.png', 1200, 628))->toMediaCollection('creative_asset');
-    AffiliateOfferCreative::factory()->forOffer($offer)->create([
-        'type' => 'text',
-        'name' => 'Post copy',
-        'description' => 'Share this with your audience today.',
-        'is_active' => true,
-    ]);
-    AffiliateOfferCreative::factory()->forOffer($offer)->create([
-        'type' => 'banner',
-        'name' => 'Retired banner',
-        'is_active' => false,
-    ]);
+    $hero = OwnerContext::withOwner(OwnerContext::fromTypeAndIdOrFail($offer->site()->withoutOwnerScope()->firstOrFail()->owner_type, $offer->site()->withoutOwnerScope()->firstOrFail()->owner_id), function () use ($offer): AffiliateOfferCreative {
+        $hero = AffiliateOfferCreative::factory()->forOffer($offer)->create([
+            'type' => 'banner',
+            'name' => 'Hero banner',
+            'width' => 1200,
+            'height' => 628,
+            'is_active' => true,
+        ]);
+        $hero->addMedia(UploadedFile::fake()->image('hero.png', 1200, 628))->toMediaCollection('creative_asset');
+        AffiliateOfferCreative::factory()->forOffer($offer)->create([
+            'type' => 'text',
+            'name' => 'Post copy',
+            'description' => 'Share this with your audience today.',
+            'is_active' => true,
+        ]);
+        AffiliateOfferCreative::factory()->forOffer($offer)->create([
+            'type' => 'banner',
+            'name' => 'Retired banner',
+            'is_active' => false,
+        ]);
+
+        return $hero;
+    });
 
     $this->actingAs($user)->get(route('marketplace.offers.show', $offer))
         ->assertOk()
         ->assertSee('Hero banner')
-        ->assertSee($hero->refresh()->getAssetUrl(), false)
+        ->assertSee($hero->getAssetUrl(), false)
         ->assertSee('Copy image URL')
         ->assertSee('Share this with your audience today.')
         ->assertSee('Copy text')
@@ -114,20 +125,22 @@ test('gallery renders mirrored and new creative types with embed codes', functio
 
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false]);
-    AffiliateOfferCreative::factory()->forOffer($offer)->create([
-        'type' => 'banner', 'name' => 'Mirrored banner', 'external_creative_id' => 'm-1',
-        'source_asset_url' => 'https://cdn.example.com/m.png', 'is_active' => true,
-    ]);
-    $shot = AffiliateOfferCreative::factory()->forOffer($offer)->create([
-        'type' => 'image', 'name' => 'Product shot', 'is_active' => true,
-    ]);
-    $shot->addMedia(UploadedFile::fake()->image('shot.png'))->toMediaCollection('creative_asset');
-    $doc = AffiliateOfferCreative::factory()->forOffer($offer)->create([
-        'type' => 'document', 'name' => 'Spec sheet', 'is_active' => true,
-    ]);
-    $pdfPath = tempnam(sys_get_temp_dir(), 'spec').'.pdf';
-    file_put_contents($pdfPath, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 1 1]>>endobj\ntrailer<</Root 1 0 R>>");
-    $doc->addMedia($pdfPath)->toMediaCollection('creative_asset');
+    OwnerContext::withOwner(OwnerContext::fromTypeAndIdOrFail($offer->site()->withoutOwnerScope()->firstOrFail()->owner_type, $offer->site()->withoutOwnerScope()->firstOrFail()->owner_id), function () use ($offer): void {
+        AffiliateOfferCreative::factory()->forOffer($offer)->create([
+            'type' => 'banner', 'name' => 'Mirrored banner', 'external_creative_id' => 'm-1',
+            'source_asset_url' => 'https://cdn.example.com/m.png', 'is_active' => true,
+        ]);
+        $shot = AffiliateOfferCreative::factory()->forOffer($offer)->create([
+            'type' => 'image', 'name' => 'Product shot', 'is_active' => true,
+        ]);
+        $shot->addMedia(UploadedFile::fake()->image('shot.png'))->toMediaCollection('creative_asset');
+        $doc = AffiliateOfferCreative::factory()->forOffer($offer)->create([
+            'type' => 'document', 'name' => 'Spec sheet', 'is_active' => true,
+        ]);
+        $pdfPath = tempnam(sys_get_temp_dir(), 'spec').'.pdf';
+        file_put_contents($pdfPath, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 1 1]>>endobj\ntrailer<</Root 1 0 R>>");
+        $doc->addMedia($pdfPath)->toMediaCollection('creative_asset');
+    });
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
@@ -152,7 +165,7 @@ test('applying from the offer page unlocks the link studio once approved', funct
         ->call('applyToOffer', (string) $offer->getKey())
         ->assertSee('Pending review');
 
-    expect(AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->firstOrFail()->status)
+    expect(AffiliateOfferApplication::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->where('affiliate_id', app(CreatorIdentity::class)->for($user))->firstOrFail()->status)
         ->toBe(ApplicationStatus::Pending);
 });
 
@@ -192,16 +205,19 @@ test('dashboard offers link to the offer page', function (): void {
 test('conversion receipts link to live offers', function (): void {
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(), ['requires_approval' => false]);
-    $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
+    $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), $affiliateId);
 
     app(PostConversionLeg::class)->execute(
         offerId: (string) $offer->getKey(),
-        affiliateId: (string) $user->getKey(),
+        affiliateId: $affiliateId,
         revenueMinor: 10000,
         currency: 'MYR',
         externalReference: 'RIZQ-LINK-1',
         linkId: (string) $link->getKey(),
         siteId: (string) $offer->site_id,
+        externalCommission: new ExternalCommissionOutcome((string) $offer->site_id, 'RIZQ-LINK-1', 'purchase', 1000, 'MYR', 'test-link-1'),
     );
 
     $this->actingAs($user)->get(route('affiliate.dashboard'))
@@ -236,9 +252,11 @@ test('link studio bakes utm tags into the tracking link', function (): void {
 test('tracking links forward incoming utm tags to the merchant', function (): void {
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $marketplace = app(AffiliateMarketplaceService::class);
-    $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
-    $link = $marketplace->createOfferLink((string) $user->getKey(), (string) $offer->getKey());
+    $marketplace->applyToOffer($affiliateId, (string) $offer->getKey());
+    $link = $marketplace->createOfferLink($affiliateId, (string) $offer->getKey());
 
     $target = $this->get($marketplace->offerTrackingUrl($link).'?utm_source=newsletter&utm_content=top')
         ->assertRedirect()->headers->get('Location');
@@ -249,9 +267,11 @@ test('tracking links forward incoming utm tags to the merchant', function (): vo
 test('tracking links forward custom utm tags to the merchant', function (): void {
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $marketplace = app(AffiliateMarketplaceService::class);
-    $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
-    $link = $marketplace->createOfferLink((string) $user->getKey(), (string) $offer->getKey());
+    $marketplace->applyToOffer($affiliateId, (string) $offer->getKey());
+    $link = $marketplace->createOfferLink($affiliateId, (string) $offer->getKey());
 
     $target = $this->get($marketplace->offerTrackingUrl($link).'?utm_creative=hero-video&utm_audience=lookalike')
         ->assertRedirect()->headers->get('Location');
@@ -262,10 +282,12 @@ test('tracking links forward custom utm tags to the merchant', function (): void
 test('baked utm tags win over incoming ones', function (): void {
     $user = User::factory()->create();
     $offer = offerPageOffer(offerPageSite(['domain' => 'merchant.example']), ['requires_approval' => false, 'landing_url' => 'https://merchant.example/deal']);
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $marketplace = app(AffiliateMarketplaceService::class);
-    $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
+    $marketplace->applyToOffer($affiliateId, (string) $offer->getKey());
     $link = $marketplace->createOfferLink(
-        (string) $user->getKey(),
+        $affiliateId,
         (string) $offer->getKey(),
         null,
         $marketplace->buildUtmParameters(['utm_source' => 'tiktok'])
@@ -339,7 +361,7 @@ test('merchant offer page previews the public offer once live', function (): voi
     $merchant = User::factory()->create();
     $site = offerPageSite(['owner_type' => $merchant->getMorphClass(), 'owner_id' => $merchant->getKey()]);
     $live = offerPageOffer($site);
-    $draft = AffiliateOffer::factory()->draft()->forSite($site)->create(['visibility' => 'public']);
+    $draft = OwnerContext::withOwner(OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id), fn (): AffiliateOffer => AffiliateOffer::factory()->draft()->forSite($site)->create(['visibility' => 'public']));
 
     $this->actingAs($merchant)->get(route('merchant.offers.show', $live))
         ->assertOk()

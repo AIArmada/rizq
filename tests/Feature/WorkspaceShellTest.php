@@ -1,5 +1,8 @@
 <?php
 
+use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use App\Services\CreatorIdentity;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
@@ -48,17 +51,23 @@ test('sign out works from the workspace shell', function (): void {
 
 test('dashboard offer links are clean and redirect', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create([
-        'domain' => 'links-'.Str::random(8).'.example',
-    ]);
-    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
-        'visibility' => 'public',
-        'requires_approval' => false,
-    ]);
-    app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
+    [$site, $offer] = OwnerContext::withOwner(User::factory()->create(), function (): array {
+        $site = AffiliateSite::factory()->verified()->create([
+            'domain' => 'links-'.Str::random(8).'.example',
+        ]);
+        $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+            'visibility' => 'public',
+            'requires_approval' => false,
+        ]);
+
+        return [$site, $offer];
+    });
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
+    app(CreateOfferLink::class)->execute((string) $offer->getKey(), $affiliateId);
 
     $displayUrl = app(AffiliateDashboardService::class)
-        ->links((string) $user->getKey())
+        ->links($affiliateId)
         ->first()
         ?->display_url;
 
@@ -89,31 +98,38 @@ test('marketplace lists offers with search', function (): void {
         ->assertDontSee('More filters');
 });
 
-test('dashboard summary derives earnings from posted legs', function (): void {
+test('dashboard separates commercial obligations from creator ledger earnings', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create([
-        'domain' => 'earn-'.Str::random(8).'.example',
-    ]);
-    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
-        'rate_base_bp' => 1000,
-        'network_fee_bp' => 0,
-        'requires_approval' => false,
-    ]);
-    $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $user->getKey());
+    [$site, $offer] = OwnerContext::withOwner(User::factory()->create(), function (): array {
+        $site = AffiliateSite::factory()->verified()->create([
+            'domain' => 'earn-'.Str::random(8).'.example',
+        ]);
+        $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+            'rate_base_bp' => 1000,
+            'network_fee_bp' => 0,
+            'requires_approval' => false,
+        ]);
+
+        return [$site, $offer];
+    });
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
+    $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), $affiliateId);
 
     app(PostConversionLeg::class)->execute(
         offerId: (string) $offer->getKey(),
-        affiliateId: (string) $user->getKey(),
+        affiliateId: $affiliateId,
         revenueMinor: 10000,
         currency: 'MYR',
         externalReference: 'RIZQ-EARN-1',
         linkId: (string) $link->getKey(),
         siteId: (string) $site->getKey(),
+        externalCommission: new ExternalCommissionOutcome((string) $site->getKey(), 'RIZQ-EARN-1', 'purchase', 1000, 'MYR', 'test-earn-1'),
     );
 
-    $summary = app(AffiliateDashboardService::class)->summary((string) $user->getKey());
+    $summary = app(AffiliateDashboardService::class)->summary($affiliateId);
 
-    // 10% of RM100.00, no fee.
-    expect($summary['earnings'])->toBe('RM 10.00')
-        ->and($summary['earnings_by_currency'])->toBe(['MYR' => 1000]);
+    expect($summary['commercial_unfulfilled'])->toBe('RM 10.00')
+        ->and($summary['earnings_by_currency'])->toBe([])
+        ->and($summary['verified_host_paid'])->toBe('RM 0.00');
 });
