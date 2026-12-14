@@ -53,7 +53,7 @@ test('merchant cannot touch another merchant site', function (): void {
 
     Livewire::actingAs($intruder)
         ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
-        ->assertForbidden();
+        ->assertNotFound();
 });
 
 test('verified merchant submits an offer draft and toggles auto-approve', function (): void {

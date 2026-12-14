@@ -37,7 +37,8 @@ test('offer card swaps apply for pending review after applying', function (): vo
     config(['affiliate-network.applications.auto_approve' => false]);
 
     $user = User::factory()->create();
-    $offer = marketplaceOffer(marketplaceSite());
+    $site = marketplaceSite();
+    $offer = marketplaceOffer($site);
 
     Livewire::actingAs($user)
         ->test(MarketplacePage::class)
@@ -45,7 +46,7 @@ test('offer card swaps apply for pending review after applying', function (): vo
         ->call('applyToOffer', (string) $offer->getKey())
         ->assertSee('Pending review');
 
-    $merchant = OwnerContext::fromTypeAndIdOrFail($offer->owner_type, $offer->owner_id);
+    $merchant = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
     $application = OwnerContext::withOwner($merchant, fn (): AffiliateOfferApplication => AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->firstOrFail());
 
     expect($application->status)->toBe(ApplicationStatus::Pending);

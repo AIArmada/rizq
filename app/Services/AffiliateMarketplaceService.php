@@ -346,7 +346,7 @@ final class AffiliateMarketplaceService
             return [];
         }
 
-        return array_filter($this->enrollment->applicationStatusMap($affiliateId, $ids));
+        return array_filter($this->enrollment->creatorApplicationStatusMap($affiliateId, $ids));
     }
 
     public function applyToOffer(string $affiliateId, string $offerId, ?string $reason = null, ?string $invitationToken = null): AffiliateOfferApplication

@@ -86,7 +86,8 @@ test('offer card on profile swaps apply for pending review after applying', func
     config(['affiliate-network.applications.auto_approve' => false]);
 
     $user = User::factory()->create();
-    $offer = profileOffer(profileSite());
+    $site = profileSite();
+    $offer = profileOffer($site);
 
     Livewire::actingAs($user)
         ->test(MerchantProfilePage::class, ['site' => (string) $offer->site_id])
@@ -94,7 +95,7 @@ test('offer card on profile swaps apply for pending review after applying', func
         ->call('applyToOffer', (string) $offer->getKey())
         ->assertSee('Pending review');
 
-    $owner = OwnerContext::fromTypeAndIdOrFail($offer->owner_type, $offer->owner_id);
+    $owner = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
     $application = OwnerContext::withOwner($owner, fn (): AffiliateOfferApplication => AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->firstOrFail());
 
     expect($application->status)->toBe(ApplicationStatus::Pending);
