@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: AIArmada/commerce
-          ref: 7963017af6f4327a9aa186bf15bd0f5b24ecbfa7
+          ref: 699dd88ed32bbd6fdac36ccbc18fdd5092461abd
           path: commerce
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
