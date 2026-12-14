@@ -197,16 +197,19 @@ test('creator postback page shows delivery logs and deletes only owned endpoints
     $offer = powerOffer($site = powerCreatorSite(), ['name' => 'Postback Scope Offer']);
 
     powerCreatorMerchant($site, fn () => AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))->approved()->create());
-    $endpoint = OwnerContext::withOwner($creator, function () use ($creator, $offer): CreatorPostbackEndpoint {
+    $leg = powerLeg(powerLink($offer, $creator), $creator, 10000, 'OWNED-POSTBACK', 1000);
+    $foreignLeg = powerLeg(powerLink($offer, $other), $other, 10000, 'FOREIGN-POSTBACK', 1000);
+
+    $endpoint = OwnerContext::withOwner($creator, function () use ($creator, $offer, $leg): CreatorPostbackEndpoint {
         $endpoint = CreatorPostbackEndpoint::factory()->forAffiliateId(powerCreatorId($creator))->create(['offer_id' => $offer->getKey()]);
-        CreatorPostbackDelivery::factory()->forEndpoint($endpoint)->delivered()->create();
+        CreatorPostbackDelivery::factory()->forEndpoint($endpoint)->delivered()->create(['leg_id' => $leg->getKey()]);
 
         return $endpoint;
     });
 
-    OwnerContext::withOwner($other, function () use ($other): void {
+    OwnerContext::withOwner($other, function () use ($other, $foreignLeg): void {
         $foreign = CreatorPostbackEndpoint::factory()->forAffiliateId(powerCreatorId($other))->create();
-        CreatorPostbackDelivery::factory()->forEndpoint($foreign)->failed('Foreign endpoint boom')->create();
+        CreatorPostbackDelivery::factory()->forEndpoint($foreign)->failed('Foreign endpoint boom')->create(['leg_id' => $foreignLeg->getKey()]);
     });
 
     $this->actingAs($creator)->get(route('affiliate.postbacks'))
