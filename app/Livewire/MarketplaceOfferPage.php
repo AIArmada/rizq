@@ -50,12 +50,13 @@ final class MarketplaceOfferPage extends Component
         $this->offerId = (string) $marketplace->accessibleOffer($offer, $this->affiliateId(), $this->invitationToken())->getKey();
     }
 
-    public function applyToOffer(string $offerId, AffiliateMarketplaceService $marketplace): void
+    public function applyToOffer(): void
     {
         $this->resetFeedback();
 
         try {
-            $application = $marketplace->applyToOffer($this->affiliateId(), $offerId, 'I want to promote this offer.', $this->invitationToken());
+            $marketplace = app(AffiliateMarketplaceService::class);
+            $application = $marketplace->applyToOffer($this->affiliateId(), $this->offerId, 'I want to promote this offer.', $this->invitationToken());
             $this->message = $application->isApproved() ? 'Offer approved. It is ready for a deep link.' : 'Application sent for review.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -63,14 +64,15 @@ final class MarketplaceOfferPage extends Component
         }
     }
 
-    public function createOfferLink(string $offerId, AffiliateMarketplaceService $marketplace): void
+    public function createOfferLink(): void
     {
         $this->resetFeedback();
 
         try {
+            $marketplace = app(AffiliateMarketplaceService::class);
             $link = $marketplace->createOfferLink(
                 $this->affiliateId(),
-                $offerId,
+                $this->offerId,
                 $this->linkCampaign ?: null,
                 $marketplace->buildUtmParameters([
                     'utm_source' => $this->utm_source,

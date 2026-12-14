@@ -32,7 +32,7 @@
                 @elseif($applicationStatus !== null)
                     <span class="rounded-full bg-[#f1f5ed] px-4 py-2.5 text-xs font-bold text-[#5c7a6c]">{{ $applicationStatus->label() }}</span>
                 @else
-                    <button wire:loading.attr="disabled" wire:click="applyToOffer('{{ $offer->id }}')" class="lime-button">Apply to promote <span>→</span></button>
+                    <button wire:loading.attr="disabled" wire:click="applyToOffer" class="lime-button">Apply to promote <span>→</span></button>
                 @endif
             </div>
         </div>
@@ -182,7 +182,7 @@
                 <div><label class="field-label" for="linkSub2">Sub ID 2 <span class="font-normal normal-case tracking-normal text-[#6b8a79]">(optional)</span></label><input id="linkSub2" type="text" wire:model.blur="linkSub2" class="form-input" placeholder="audience" autocomplete="off"></div>
                 <div><label class="field-label" for="linkSub3">Sub ID 3 <span class="font-normal normal-case tracking-normal text-[#6b8a79]">(optional)</span></label><input id="linkSub3" type="text" wire:model.blur="linkSub3" class="form-input" placeholder="placement" autocomplete="off"></div>
             </div>
-            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="createOfferLink('{{ $offer->id }}')" class="lime-button">Create link <span>→</span></button></div>
+            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="createOfferLink" class="lime-button">Create link <span>→</span></button></div>
             <div class="mt-5 border-t border-[#e2ebe0] pt-5">
                 <p class="field-label">Link style</p>
                 <div class="mt-2 flex flex-wrap gap-4" role="radiogroup" aria-label="Link style">
@@ -228,7 +228,7 @@
             <p class="mt-3 text-sm text-[#5c7a6c]">Your application is under review. The link studio unlocks once the merchant approves you.</p>
         @else
             <p class="mt-3 text-sm text-[#5c7a6c]">Apply to this offer to unlock the link studio and start earning.</p>
-            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="applyToOffer('{{ $offer->id }}')" class="lime-button">Apply to promote <span>→</span></button></div>
+            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="applyToOffer" class="lime-button">Apply to promote <span>→</span></button></div>
         @endif
     </section>
 </div>

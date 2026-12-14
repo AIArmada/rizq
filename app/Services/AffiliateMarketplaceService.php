@@ -188,8 +188,9 @@ final class AffiliateMarketplaceService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer')
             ->latest()
+            ->orderBy('id')
+            ->limit(24)
             ->get();
     }
 

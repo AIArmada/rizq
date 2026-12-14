@@ -3,7 +3,7 @@ name: Commerce integration
 on:
   pull_request:
   push:
-    branches: [main, 'refactor/**']
+    branches: [main, 'refactor/**', 'fix/**']
   workflow_dispatch:
 
 permissions:
