@@ -92,8 +92,10 @@ test('a CellMaxx order records one commercial obligation without treating it as 
 
         return $marketplace->createOfferLink($affiliateId, (string) $offer->id);
     });
+    $this->travel(2)->minutes();
+    $slug = OwnerContext::withOwner($creator, fn () => $link->trackedSlug());
     $payload = [
-        'site' => 'cellmaxx.test', 'link_code' => $link->trackedSlug(), 'external_reference' => 'CMX-REFERENCE-1',
+        'site' => 'cellmaxx.test', 'link_code' => $slug, 'external_reference' => 'CMX-REFERENCE-1',
         'revenue_minor' => 89900, 'currency' => 'MYR', 'engine_touch_at' => null,
         'occurred_at' => now()->startOfSecond()->toIso8601String(),
         'network_clicked_at' => now()->subMinute()->toIso8601String(),
