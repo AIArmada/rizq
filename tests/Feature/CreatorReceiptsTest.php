@@ -144,7 +144,7 @@ test('merchant sales are shown in ringgit rather than raw minor units', function
     $offer = receiptOffer($site, ['currency' => 'MYR', 'requires_approval' => false]);
     $creator = User::factory()->create();
     $link = creatorLink($offer, $creator);
-    OwnerContext::withOwner($creator, fn () => $link->update(['revenue' => 89900]));
+    OwnerContext::withOwner($creator, fn () => $link->forceFill(['revenue' => 89900])->save());
 
     $this->actingAs($merchant)->get(route('merchant.offers.show', $offer->id))
         ->assertOk()->assertSee('Referred sales')->assertSee('RM 899.00')->assertDontSee('Revenue (minor)');

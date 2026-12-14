@@ -162,7 +162,7 @@ final class AffiliateMerchantService
 
         return $this->asMerchant($user, fn (): LengthAwarePaginator => AffiliateOffer::query()
             ->where('site_id', $site->getKey())
-            ->withCount(['applications', 'links'])
+            ->withCount(['applications', 'links' => fn ($query) => $query->withoutOwnerScope()])
             ->orderByDesc('created_at')
             ->orderBy('id')
             ->paginate(24, pageName: 'offersPage'));
@@ -239,7 +239,7 @@ final class AffiliateMerchantService
     {
         return $this->asMerchant($user, function () use ($user, $offerId): array {
             $offer = $this->offerFor($user, $offerId);
-            $totals = AffiliateOfferLink::query()
+            $totals = AffiliateOfferLink::query()->withoutOwnerScope()
                 ->where('offer_id', $offerId)
                 ->selectRaw('coalesce(sum(clicks), 0) as clicks, coalesce(sum(conversions), 0) as conversions, coalesce(sum(revenue), 0) as revenue_minor, count(*) as links')
                 ->first();

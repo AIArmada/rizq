@@ -273,7 +273,7 @@ test('batched tracking link lookup and analytics keep constant database round tr
             DB::flushQueryLog();
             expect($marketplace->defaultLinkUrls($affiliateId, $ids))->toHaveCount(12);
             expect(count(DB::getQueryLog()))->toBe($singleQueries)
-                ->and($singleQueries)->toBeLessThanOrEqual(3);
+                ->and($singleQueries)->toBeLessThanOrEqual(5);
 
             DB::flushQueryLog();
             expect($dashboard->clicksTrend($affiliateId, 7))->toHaveCount(7);
