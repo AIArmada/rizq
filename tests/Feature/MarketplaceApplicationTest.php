@@ -4,6 +4,7 @@ use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,17 +16,21 @@ uses(TestCase::class, RefreshDatabase::class);
 
 function marketplaceSite(): AffiliateSite
 {
-    return AffiliateSite::factory()->verified()->create([
+    $merchant = User::factory()->create();
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'marketplace-'.Str::random(8).'.example',
-    ]);
+    ]));
 }
 
 function marketplaceOffer(AffiliateSite $site, bool $requiresApproval = true): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create([
+    $merchant = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create([
         'visibility' => 'public',
         'requires_approval' => $requiresApproval,
-    ]);
+    ]));
 }
 
 test('offer card swaps apply for pending review after applying', function (): void {
@@ -40,8 +45,10 @@ test('offer card swaps apply for pending review after applying', function (): vo
         ->call('applyToOffer', (string) $offer->getKey())
         ->assertSee('Pending review');
 
-    expect(AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->firstOrFail()->status)
-        ->toBe(ApplicationStatus::Pending);
+    $merchant = OwnerContext::fromTypeAndIdOrFail($offer->owner_type, $offer->owner_id);
+    $application = OwnerContext::withOwner($merchant, fn (): AffiliateOfferApplication => AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->firstOrFail());
+
+    expect($application->status)->toBe(ApplicationStatus::Pending);
 });
 
 test('offer card swaps apply for approved pill on instant approval offers', function (): void {
