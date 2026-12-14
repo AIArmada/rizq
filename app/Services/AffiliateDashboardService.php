@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
+use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
 use AIArmada\AffiliateNetwork\Data\LegStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
@@ -97,11 +99,12 @@ final class AffiliateDashboardService
     public function conversions(string $affiliateId): Collection
     {
         return NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)
-            ->with('offer')->latest()->limit(20)->get();
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()])->latest()->limit(20)->get();
     }
 
     public function paginateCoupons(string $affiliateId): LengthAwarePaginator
     {
+        $this->assertCreatorAccess($affiliateId);
         $now = CarbonImmutable::now();
 
         return AffiliateOfferCoupon::query()
@@ -114,13 +117,14 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer:id,name')
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name'])])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'couponsPage');
     }
 
     public function paginateDeals(string $affiliateId): LengthAwarePaginator
     {
+        $this->assertCreatorAccess($affiliateId);
         $now = CarbonImmutable::now();
 
         return AffiliateOfferDeal::query()
@@ -133,7 +137,7 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer:id,name')
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name'])])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'dealsPage');
     }
@@ -218,10 +222,17 @@ final class AffiliateDashboardService
 
     private function approvedOfferIdsQuery(string $affiliateId): \Illuminate\Database\Eloquent\Builder
     {
+        $this->assertCreatorAccess($affiliateId);
+
         return AffiliateOfferApplication::query()->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->where('status', ApplicationStatus::Approved)
             ->select('offer_id');
+    }
+
+    private function assertCreatorAccess(string $affiliateId): void
+    {
+        abort_unless(app(AffiliateIdentityResolver::class)->findAccessible($affiliateId) instanceof NetworkAffiliate, 403);
     }
 
     /** @param array<string, int> $amounts */
@@ -244,7 +255,7 @@ final class AffiliateDashboardService
         return AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
             ->whereNotNull('link_id')
-            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope(), 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
             ->orderBy('id')
             ->limit($limit)
@@ -262,7 +273,7 @@ final class AffiliateDashboardService
             ->where('affiliate_id', $affiliateId)
             ->where('offer_id', $offerId)
             ->whereNotNull('link_id')
-            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope(), 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
             ->orderBy('id')
             ->limit($limit)

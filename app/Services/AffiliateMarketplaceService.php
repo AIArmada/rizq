@@ -176,6 +176,7 @@ final class AffiliateMarketplaceService
      */
     public function couponsForOffer(string $affiliateId, string $offerId): Collection
     {
+        $this->assertCreatorAccess($affiliateId);
         $now = CarbonImmutable::now();
 
         return AffiliateOfferCoupon::query()
@@ -196,6 +197,7 @@ final class AffiliateMarketplaceService
 
     public function dealForOffer(string $affiliateId, string $offerId): ?AffiliateOfferDeal
     {
+        $this->assertCreatorAccess($affiliateId);
         $now = CarbonImmutable::now();
 
         return AffiliateOfferDeal::query()
@@ -216,6 +218,8 @@ final class AffiliateMarketplaceService
 
     public function findActiveInvitation(string $token, string $affiliateId): ?AffiliateOfferInvitation
     {
+        $this->assertCreatorAccess($affiliateId);
+
         if ($token === '') {
             return null;
         }
@@ -223,7 +227,6 @@ final class AffiliateMarketplaceService
         $invitation = AffiliateOfferInvitation::query()
             ->withoutOwnerScope()
             ->where('token', $token)
-            ->with('offer.site')
             ->first();
 
         if (! $invitation instanceof AffiliateOfferInvitation || ! $invitation->isActive()) {
@@ -234,11 +237,15 @@ final class AffiliateMarketplaceService
             return null;
         }
 
-        return $invitation;
+        $invitation->load(['offer' => fn ($query) => $query->withoutOwnerScope()->where('status', OfferStatus::Published)->whereSiteVerified()->with(['site' => fn ($site) => $site->withoutOwnerScope()->where('status', SiteStatus::Verified)->whereNotNull('verified_at')])]);
+
+        return $invitation->offer instanceof AffiliateOffer ? $invitation : null;
     }
 
     public function acceptInvitation(string $token, string $affiliateId): AffiliateOfferApplication
     {
+        $this->assertCreatorAccess($affiliateId);
+
         try {
             return $this->acceptOfferInvitation->execute($token, $affiliateId);
         } catch (RuntimeException $exception) {
@@ -266,6 +273,7 @@ final class AffiliateMarketplaceService
 
     public function accessibleOffer(string $offerId, string $affiliateId, ?string $invitationToken = null): AffiliateOffer
     {
+        $this->assertCreatorAccess($affiliateId);
         $offer = AffiliateOffer::query()
             ->withoutOwnerScope()
             ->whereKey($offerId)
@@ -428,6 +436,8 @@ final class AffiliateMarketplaceService
 
     private function activeCreatorLinks(string $affiliateId): Builder
     {
+        $this->assertCreatorAccess($affiliateId);
+
         return AffiliateOfferLink::query()
             ->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
@@ -436,6 +446,11 @@ final class AffiliateMarketplaceService
                 ->whereNull('deactivated_at')
                 ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
                 ->where(fn ($query) => $query->whereNull('max_clicks')->orWhereColumn('human_clicks', '<', 'max_clicks')));
+    }
+
+    private function assertCreatorAccess(string $affiliateId): void
+    {
+        abort_unless(app(AffiliateIdentityResolver::class)->findAccessible($affiliateId) instanceof NetworkAffiliate, 403);
     }
 
     public function generateUniqueHandle(string $name): string

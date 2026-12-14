@@ -7,6 +7,8 @@ use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use App\Services\CreatorIdentity;
 use App\Listeners\MintDefaultOfferLink;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
@@ -21,18 +23,22 @@ uses(TestCase::class, RefreshDatabase::class);
 
 function defaultLinkSite(array $attributes = []): AffiliateSite
 {
-    return AffiliateSite::factory()->verified()->create([
+    $merchant = User::factory()->create();
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'defaultlink-'.Str::random(8).'.example',
         ...$attributes,
-    ]);
+    ]));
 }
 
 function defaultLinkOffer(AffiliateSite $site, array $attributes = []): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create([
+    $merchant = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create([
         'visibility' => 'public',
         ...$attributes,
-    ]);
+    ]));
 }
 
 function approvedEventFor(AffiliateOfferApplication $application, AffiliateOffer $offer): ApplicationApproved
@@ -49,12 +55,14 @@ function approvedEventFor(AffiliateOfferApplication $application, AffiliateOffer
 
 test('approval mints a default short link', function (): void {
     $user = User::factory()->create();
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
-    $application = app(AffiliateMarketplaceService::class)->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
+    $application = app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
 
     (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
 
-    $link = AffiliateOfferLink::query()->where('affiliate_id', $user->getKey())->where('offer_id', $offer->getKey())->firstOrFail();
+    $link = AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->firstOrFail();
 
     expect($link->metadata['created_from'] ?? null)->toBe('auto_default')
         ->and($link->link->slug_prefix)->toBeNull();
@@ -62,29 +70,33 @@ test('approval mints a default short link', function (): void {
 
 test('default link minting is idempotent', function (): void {
     $user = User::factory()->create();
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
-    $application = app(AffiliateMarketplaceService::class)->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
+    $application = app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
     $event = approvedEventFor($application->refresh(), $offer);
 
     $listener = new MintDefaultOfferLink;
     $listener->handle($event);
     $listener->handle($event);
 
-    expect(AffiliateOfferLink::query()->where('affiliate_id', $user->getKey())->where('offer_id', $offer->getKey())->count())->toBe(1);
+    expect(AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->count())->toBe(1);
 });
 
 test('default links are not minted for pending applications', function (): void {
     config(['affiliate-network.applications.auto_approve' => false]);
 
     $user = User::factory()->create();
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite());
-    $application = app(AffiliateMarketplaceService::class)->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
+    $application = app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
 
     expect($application->status)->toBe(ApplicationStatus::Pending);
 
     (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
 
-    expect(AffiliateOfferLink::query()->where('affiliate_id', $user->getKey())->count())->toBe(0);
+    expect(AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->count())->toBe(0);
 });
 
 test('listener is registered for approvals', function (): void {
@@ -95,18 +107,22 @@ test('instant approval dispatches the approved event', function (): void {
     Event::fake([ApplicationApproved::class]);
 
     $user = User::factory()->create();
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
 
-    app(AffiliateMarketplaceService::class)->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
+    app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
 
     Event::assertDispatched(ApplicationApproved::class);
 });
 
 test('marketplace cards copy the default link instead of minting', function (): void {
     $user = User::factory()->create();
+    $this->actingAs($user);
+    $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
     $marketplace = app(AffiliateMarketplaceService::class);
-    $application = $marketplace->applyToOffer((string) $user->getKey(), (string) $offer->getKey());
+    $application = $marketplace->applyToOffer($affiliateId, (string) $offer->getKey());
     (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
     $url = $marketplace->offerTrackingUrl(AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->firstOrFail());
 
@@ -121,7 +137,8 @@ test('default links exclude disabled and expired tracked links', function (): vo
     $creator = User::factory()->create();
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
     $marketplace = app(AffiliateMarketplaceService::class);
-    $affiliateId = (string) $creator->getKey();
+    $this->actingAs($creator);
+    $affiliateId = app(CreatorIdentity::class)->for($creator);
     $offerId = (string) $offer->getKey();
     $marketplace->applyToOffer($affiliateId, $offerId);
     $first = $marketplace->ensureDefaultLink($affiliateId, $offerId);
