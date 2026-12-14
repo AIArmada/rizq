@@ -1,6 +1,10 @@
 <?php
 
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
+use AIArmada\AffiliateNetwork\Data\PayoutOperator;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use App\Services\CreatorIdentity;
 use AIArmada\AffiliateNetwork\Data\OfferDiscoveryFilter;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
@@ -21,24 +25,43 @@ use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
 
+function discoverySite(): AffiliateSite
+{
+    $merchant = User::factory()->create();
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create());
+}
+
+function discoveryMerchant(AffiliateSite $site, Closure $callback): mixed
+{
+    return OwnerContext::withOwner(OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id), $callback);
+}
+
+function discoveryIdentity(User $creator): string
+{
+    return app(CreatorIdentity::class)->for($creator);
+}
+
 function discoveryOffer(AffiliateSite $site, array $attributes = []): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create(array_merge([
+    return discoveryMerchant($site, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create(array_merge([
+        'payout_operator' => PayoutOperator::HostManual,
         'requires_approval' => false,
         'currency' => 'MYR',
         'rate_base_bp' => 1000,
         'rate_fixed_minor' => null,
         'volume_tiers' => null,
         'network_fee_bp' => 0,
-    ], $attributes));
+    ], $attributes)));
 }
 
 test('marketplace discovery filters by category subtree currency rate and approval', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $affiliateId = discoveryIdentity($user);
+    $site = discoverySite();
 
-    $parent = AffiliateOfferCategory::factory()->create(['name' => 'Parent category']);
-    $child = AffiliateOfferCategory::factory()->forParent($parent)->create(['name' => 'Child category']);
+    $parent = discoveryMerchant($site, fn () => AffiliateOfferCategory::factory()->create(['name' => 'Parent category']));
+    $child = discoveryMerchant($site, fn () => AffiliateOfferCategory::factory()->forParent($parent)->create(['name' => 'Child category']));
 
     $inCategory = discoveryOffer($site, [
         'name' => 'Exclusive MYR Deal',
@@ -87,27 +110,29 @@ test('marketplace discovery filters by category subtree currency rate and approv
 
 test('discovery sort modes order by rate recency and epc', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $affiliateId = discoveryIdentity($user);
+    $site = discoverySite();
 
     $highRate = discoveryOffer($site, ['name' => 'High rate', 'rate_base_bp' => 3000, 'published_at' => now()->subDays(2)]);
     $newest = discoveryOffer($site, ['name' => 'Newest', 'rate_base_bp' => 1000, 'published_at' => now()->subHour()]);
     $epc = discoveryOffer($site, ['name' => 'Best EPC', 'rate_base_bp' => 1000, 'published_at' => now()->subDays(2)]);
 
-    $link = AffiliateOfferLink::factory()
+    $link = OwnerContext::withOwner($user, fn (): AffiliateOfferLink => AffiliateOfferLink::factory()
         ->forOffer($epc)
-        ->forAffiliateId((string) $user->id)
+        ->forAffiliateId($affiliateId)
         ->withStats(10, 1, 0)
-        ->create();
+        ->create());
 
-    app(PostConversionLeg::class)->execute(
+    OwnerContext::withOwner($user, fn () => app(PostConversionLeg::class)->execute(
         offerId: (string) $epc->getKey(),
-        affiliateId: (string) $user->id,
+        affiliateId: $affiliateId,
         revenueMinor: 10000,
         currency: 'MYR',
         externalReference: 'DISCOVERY-EPC',
         linkId: (string) $link->getKey(),
         siteId: (string) $site->getKey(),
-    );
+        externalCommission: new ExternalCommissionOutcome((string) $site->getKey(), 'DISCOVERY-EPC', 'purchase', 1000, 'MYR', 'fixture-DISCOVERY-EPC'),
+    ));
 
     $marketplace = app(AffiliateMarketplaceService::class);
 
@@ -118,7 +143,8 @@ test('discovery sort modes order by rate recency and epc', function (): void {
 
 test('offer page renders metrics promotions restrictions locking and event rates', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $affiliateId = discoveryIdentity($user);
+    $site = discoverySite();
 
     $offer = discoveryOffer($site, [
         'name' => 'Power Feature Offer',
@@ -140,21 +166,23 @@ test('offer page renders metrics promotions restrictions locking and event rates
         ],
     ]);
 
-    $link = AffiliateOfferLink::factory()
+    $link = OwnerContext::withOwner($user, fn (): AffiliateOfferLink => AffiliateOfferLink::factory()
         ->forOffer($offer)
-        ->forAffiliateId((string) $user->id)
+        ->forAffiliateId($affiliateId)
         ->withStats(20, 2, 0)
-        ->create();
+        ->create());
 
-    app(PostConversionLeg::class)->execute(
+    OwnerContext::withOwner($user, fn () => app(PostConversionLeg::class)->execute(
         offerId: (string) $offer->getKey(),
-        affiliateId: (string) $user->id,
+        affiliateId: $affiliateId,
         revenueMinor: 10000,
         currency: 'MYR',
         externalReference: 'POWER-OFFER-1',
         linkId: (string) $link->getKey(),
         siteId: (string) $site->getKey(),
-    );
+        externalCommission: new ExternalCommissionOutcome((string) $site->getKey(), 'POWER-OFFER-1', 'purchase', 1000, 'MYR', 'fixture-POWER-OFFER-1'),
+        country: 'MY',
+    ));
 
     Livewire::actingAs($user)->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
         ->assertSee('EPC')
@@ -172,7 +200,8 @@ test('offer page renders metrics promotions restrictions locking and event rates
 
 test('private and unlisted offers stay hidden without an invitation or application', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $affiliateId = discoveryIdentity($user);
+    $site = discoverySite();
 
     $private = discoveryOffer($site, ['name' => 'Private Deal', 'visibility' => 'private']);
     $unlisted = discoveryOffer($site, ['name' => 'Unlisted Deal', 'visibility' => 'unlisted']);
@@ -180,20 +209,21 @@ test('private and unlisted offers stay hidden without an invitation or applicati
     $this->actingAs($user)->get(route('marketplace.offers.show', $private->getKey()))->assertNotFound();
     $this->actingAs($user)->get(route('marketplace.offers.show', $unlisted->getKey()))->assertNotFound();
 
-    expect(fn () => app(AffiliateMarketplaceService::class)->applyToOffer((string) $user->id, (string) $private->getKey()))
+    expect(fn () => app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $private->getKey()))
         ->toThrow(HttpException::class);
 });
 
 test('invitation page accepts a valid private offer and redirects to the offer', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $affiliateId = discoveryIdentity($user);
+    $site = discoverySite();
     $offer = discoveryOffer($site, ['name' => 'Invitation Only Deal', 'visibility' => 'private', 'requires_approval' => true]);
 
-    $invitation = AffiliateOfferInvitation::factory()
+    $invitation = discoveryMerchant($site, fn (): AffiliateOfferInvitation => AffiliateOfferInvitation::factory()
         ->forOffer($offer)
-        ->forAffiliateId((string) $user->id)
+        ->forAffiliateId($affiliateId)
         ->pending()
-        ->create(['auto_approve' => true]);
+        ->create(['auto_approve' => true]));
 
     $this->actingAs($user)->get(route('invitations.accept', $invitation->token))
         ->assertOk()
@@ -204,24 +234,26 @@ test('invitation page accepts a valid private offer and redirects to the offer',
         ->call('accept')
         ->assertRedirect(route('marketplace.offers.show', ['offer' => $offer->getKey()]));
 
-    $application = AffiliateOfferApplication::query()
+    $application = discoveryMerchant($site, fn () => AffiliateOfferApplication::query()
         ->where('offer_id', $offer->getKey())
-        ->where('affiliate_id', (string) $user->id)
-        ->firstOrFail();
+        ->where('affiliate_id', $affiliateId)
+        ->firstOrFail());
 
     expect($application->status)->toBe(ApplicationStatus::Approved)
-        ->and($invitation->refresh()->accepted_at)->not->toBeNull();
+        ->and(discoveryMerchant($site, fn () => $invitation->refresh()->accepted_at))->not->toBeNull();
 });
 
 test('invitation tokens gate applying to private offers and reject another creator', function (): void {
     $user = User::factory()->create();
+    $affiliateId = discoveryIdentity($user);
     $other = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $otherAffiliateId = discoveryIdentity($other);
+    $site = discoverySite();
 
     $offer = discoveryOffer($site, ['name' => 'Token Gated Deal', 'visibility' => 'private', 'requires_approval' => true]);
-    $invitation = AffiliateOfferInvitation::factory()
+    $invitation = discoveryMerchant($site, fn (): AffiliateOfferInvitation => AffiliateOfferInvitation::factory()
         ->forOffer($offer)
-        ->create(['auto_approve' => true]);
+        ->create(['affiliate_id' => null, 'auto_approve' => true]));
 
     Livewire::withQueryParams(['invite' => (string) $invitation->token])
         ->actingAs($user)
@@ -230,25 +262,25 @@ test('invitation tokens gate applying to private offers and reject another creat
         ->call('applyToOffer', (string) $offer->getKey())
         ->assertSee('Offer approved');
 
-    expect(AffiliateOfferApplication::query()
+    expect(discoveryMerchant($site, fn () => AffiliateOfferApplication::query()
         ->where('offer_id', $offer->getKey())
-        ->where('affiliate_id', (string) $user->id)
+        ->where('affiliate_id', $affiliateId)
         ->firstOrFail()
-        ->status)->toBe(ApplicationStatus::Approved);
+        ->status))->toBe(ApplicationStatus::Approved);
 
     $foreignOffer = discoveryOffer($site, ['name' => 'Foreign Deal', 'visibility' => 'private']);
-    $foreign = AffiliateOfferInvitation::factory()
+    $foreign = discoveryMerchant($site, fn (): AffiliateOfferInvitation => AffiliateOfferInvitation::factory()
         ->forOffer($foreignOffer)
-        ->forAffiliateId((string) $other->id)
+        ->forAffiliateId($otherAffiliateId)
         ->pending()
-        ->create();
+        ->create());
 
     $this->actingAs($user)->get(route('invitations.accept', $foreign->token))
         ->assertOk()
         ->assertSee('This invitation');
 
     try {
-        app(AffiliateMarketplaceService::class)->acceptInvitation((string) $foreign->token, (string) $user->id);
+        app(AffiliateMarketplaceService::class)->acceptInvitation((string) $foreign->token, $affiliateId);
         $this->fail('Accepting another creator invitation should fail.');
     } catch (HttpException $exception) {
         expect($exception->getStatusCode())->toBe(403);
@@ -257,7 +289,8 @@ test('invitation tokens gate applying to private offers and reject another creat
 
 test('marketplace uses canonical cursor pages and resets them when filters change', function (): void {
     $user = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $affiliateId = discoveryIdentity($user);
+    $site = discoverySite();
 
     foreach (range(1, 21) as $index) {
         discoveryOffer($site, [
@@ -285,53 +318,57 @@ test('marketplace uses canonical cursor pages and resets them when filters chang
 
 test('public offer applications reject foreign and unrelated invitation tokens', function (): void {
     $user = User::factory()->create();
+    $affiliateId = discoveryIdentity($user);
     $other = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $otherAffiliateId = discoveryIdentity($other);
+    $site = discoverySite();
     $offer = discoveryOffer($site, ['requires_approval' => true]);
     $unrelated = discoveryOffer($site, ['requires_approval' => true]);
-    $foreign = AffiliateOfferInvitation::factory()->forOffer($offer)->forAffiliateId((string) $other->id)->pending()->create(['auto_approve' => true]);
-    $wrongOffer = AffiliateOfferInvitation::factory()->forOffer($unrelated)->forAffiliateId((string) $user->id)->pending()->create(['auto_approve' => true]);
+    $foreign = discoveryMerchant($site, fn (): AffiliateOfferInvitation => AffiliateOfferInvitation::factory()->forOffer($offer)->forAffiliateId($otherAffiliateId)->pending()->create(['auto_approve' => true]));
+    $wrongOffer = discoveryMerchant($site, fn (): AffiliateOfferInvitation => AffiliateOfferInvitation::factory()->forOffer($unrelated)->forAffiliateId($affiliateId)->pending()->create(['auto_approve' => true]));
 
     $this->actingAs($user);
     $marketplace = app(AffiliateMarketplaceService::class);
 
     foreach ([$foreign, $wrongOffer] as $invitation) {
         try {
-            $marketplace->applyToOffer((string) $user->id, (string) $offer->getKey(), invitationToken: (string) $invitation->token);
+            $marketplace->applyToOffer($affiliateId, (string) $offer->getKey(), invitationToken: (string) $invitation->token);
             $this->fail('Invalid invitation must not be accepted.');
         } catch (HttpException $exception) {
             expect($exception->getStatusCode())->toBe(404);
         }
     }
 
-    expect(AffiliateOfferApplication::query()->where('affiliate_id', $user->id)->where('offer_id', $offer->getKey())->exists())->toBeFalse()
-        ->and($marketplace->applyToOffer((string) $user->id, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
+    expect(discoveryMerchant($site, fn () => AffiliateOfferApplication::query()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->exists()))->toBeFalse()
+        ->and($marketplace->applyToOffer($affiliateId, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
 });
 
 test('public offer invitation tokens are consumed once by canonical enrollment', function (): void {
     $user = User::factory()->create();
+    $affiliateId = discoveryIdentity($user);
     $other = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $otherAffiliateId = discoveryIdentity($other);
+    $site = discoverySite();
     $offer = discoveryOffer($site, ['requires_approval' => true]);
-    $invitation = AffiliateOfferInvitation::factory()->forOffer($offer)->pending()->create([
+    $invitation = discoveryMerchant($site, fn (): AffiliateOfferInvitation => AffiliateOfferInvitation::factory()->forOffer($offer)->pending()->create([
         'affiliate_id' => null,
         'auto_approve' => true,
-    ]);
+    ]));
 
     $marketplace = app(AffiliateMarketplaceService::class);
     $this->actingAs($user);
 
-    $application = $marketplace->applyToOffer((string) $user->id, (string) $offer->getKey(), invitationToken: $invitation->token);
+    $application = $marketplace->applyToOffer($affiliateId, (string) $offer->getKey(), invitationToken: $invitation->token);
 
     expect($application->status)->toBe(ApplicationStatus::Approved)
         ->and($application->invitation_id)->toBe($invitation->getKey())
-        ->and($invitation->refresh()->accepted_at)->not->toBeNull();
+        ->and(discoveryMerchant($site, fn () => $invitation->refresh()->accepted_at))->not->toBeNull();
 
     $this->actingAs($other);
 
     foreach ([
-        fn () => $marketplace->applyToOffer((string) $other->id, (string) $offer->getKey(), invitationToken: $invitation->token),
-        fn () => $marketplace->acceptInvitation($invitation->token, (string) $other->id),
+        fn () => $marketplace->applyToOffer($otherAffiliateId, (string) $offer->getKey(), invitationToken: $invitation->token),
+        fn () => $marketplace->acceptInvitation($invitation->token, $otherAffiliateId),
     ] as $attempt) {
         try {
             $attempt();
@@ -341,6 +378,6 @@ test('public offer invitation tokens are consumed once by canonical enrollment',
         }
     }
 
-    expect(AffiliateOfferApplication::query()->where('affiliate_id', $other->id)->where('offer_id', $offer->getKey())->exists())->toBeFalse()
-        ->and($marketplace->applyToOffer((string) $other->id, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
+    expect(discoveryMerchant($site, fn () => AffiliateOfferApplication::query()->where('affiliate_id', $otherAffiliateId)->where('offer_id', $offer->getKey())->exists()))->toBeFalse()
+        ->and($marketplace->applyToOffer($otherAffiliateId, (string) $offer->getKey())->status)->toBe(ApplicationStatus::Pending);
 });
