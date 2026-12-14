@@ -205,10 +205,14 @@ final class AffiliateDashboardService
 
     public function deletePostbackEndpoint(string $affiliateId, string $endpointId): void
     {
-        $endpoint = CreatorPostbackEndpoint::query()->whereKey($endpointId)->first();
+        $this->assertCreatorAccess($affiliateId);
+
+        $endpoint = CreatorPostbackEndpoint::query()
+            ->where('affiliate_id', $affiliateId)
+            ->whereKey($endpointId)
+            ->first();
 
         abort_unless($endpoint instanceof CreatorPostbackEndpoint, 404);
-        abort_unless((string) $endpoint->affiliate_id === $affiliateId, 403, 'Unauthorized postback endpoint.');
 
         $this->deleteCreatorPostback->execute($endpointId);
     }
