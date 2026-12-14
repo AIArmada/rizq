@@ -7,6 +7,10 @@ use AIArmada\Affiliates\Features\Identity\Models\Affiliate;
 use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Models\User;
 use App\Services\CreatorIdentity;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+uses(TestCase::class, RefreshDatabase::class);
 
 test('native creator identity is not the user key and is reused', function (): void {
     $user = User::factory()->create();

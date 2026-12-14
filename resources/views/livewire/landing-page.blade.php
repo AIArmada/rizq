@@ -60,7 +60,7 @@
                             <span class="home-avatar home-avatar--gold">S</span>
                         </div>
                         @if ($earnerCount > 0)
-                            <p><strong>{{ number_format($earnerCount) }}</strong> {{ Str::plural('earner', $earnerCount) }} already earning with Rizq</p>
+                            <p><strong>{{ number_format($earnerCount) }}</strong> {{ Str::plural('earner', $earnerCount) }} sharing marketplace offers</p>
                         @else
                             <p>Be among the first to earn with Rizq</p>
                         @endif
@@ -115,8 +115,8 @@
 
         <section class="home-community" aria-label="Rizq community in numbers">
             <div class="home-community__inner">
-                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">♟</span><p><strong>{{ number_format($earnerCount) }}</strong><small>active earners</small></p></div>
-                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">▤</span><p><strong>RM {{ number_format($earningsMinor / 100, 2) }}</strong><small>in demo creator earnings (MYR)</small></p></div>
+                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">♟</span><p><strong>{{ number_format($earnerCount) }}</strong><small>tracked creators</small></p></div>
+                <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">▤</span><p><strong>RM {{ number_format($earningsMinor / 100, 2) }}</strong><small>posted commercial obligations (MYR)</small></p></div>
                 <div class="home-stat"><span class="home-stat__icon" aria-hidden="true">◎</span><p><strong>{{ number_format($offerCount) }}</strong><small>live offers</small></p></div>
             </div>
         </section>

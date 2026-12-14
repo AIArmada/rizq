@@ -5,6 +5,9 @@ use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\Auth\RegisterPage;
 use App\Models\User;
 use App\Services\AffiliateMarketplaceService;
+use App\Services\CreatorIdentity;
+use AIArmada\Affiliates\Features\Identity\Models\Affiliate;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Livewire;
@@ -15,10 +18,13 @@ uses(TestCase::class, RefreshDatabase::class);
 test('dashboard shows the automatic handle when none is chosen', function (): void {
     $user = User::factory()->create();
 
+    $id = app(CreatorIdentity::class)->for($user);
+    $handle = OwnerContext::withOwner($user, fn () => Affiliate::query()->findOrFail($id)->handle);
+
     Livewire::actingAs($user)
         ->test(AffiliateDashboardPage::class)
-        ->assertSee('creator-')
-        ->assertSee('/go/creator-', false);
+        ->assertSee($handle)
+        ->assertSee('/go/'.$handle.'/', false);
 });
 
 test('dashboard shows the chosen handle', function (): void {
@@ -38,7 +44,7 @@ test('creator can claim a handle', function (): void {
         ->call('saveHandle')
         ->assertSee('New branded links will use @saifreviews');
 
-    expect($user->refresh()->handle)->toBe('saifreviews');
+    expect(OwnerContext::withOwner($user, fn () => Affiliate::query()->findOrFail(app(CreatorIdentity::class)->for($user))->handle))->toBe('saifreviews');
 });
 
 test('invalid handles are rejected', function (): void {
@@ -72,7 +78,7 @@ test('registration assigns a readable handle from the name', function (): void {
         ->set('password', 'password123')
         ->set('password_confirmation', 'password123')
         ->call('register')
-        ->assertRedirect(route('affiliate.dashboard'));
+        ->assertRedirect(route('verification.notice'));
 
     $handle = User::query()->where('email', 'saif@example.com')->firstOrFail()->handle;
 
@@ -93,7 +99,8 @@ test('generated handles stay unique at volume', function (): void {
 });
 
 test('handles are unique across creators', function (): void {
-    User::factory()->create(['handle' => 'saifreviews']);
+    $existing = User::factory()->create(['handle' => 'saifreviews']);
+    app(CreatorIdentity::class)->for($existing);
     $other = User::factory()->create();
 
     Livewire::actingAs($other)

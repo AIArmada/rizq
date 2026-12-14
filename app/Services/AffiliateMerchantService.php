@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
+use AIArmada\Affiliates\Features\Identity\Api\AffiliateReferenceReader;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\AssignOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\RevokeOfferCoupon;
@@ -121,7 +122,7 @@ final class AffiliateMerchantService
      */
     public function registerSite(User $user, array $data): AffiliateSite
     {
-        return $this->registerSite->execute($user, $data);
+        return $this->asMerchant($user, fn (): AffiliateSite => $this->registerSite->execute($user, $data));
     }
 
     public function siteFor(User $user, string $siteId): AffiliateSite
@@ -387,7 +388,7 @@ final class AffiliateMerchantService
             $email = $affiliateEmail !== null ? mb_strtolower(mb_trim($affiliateEmail)) : '';
 
             if ($email !== '') {
-                $affiliateId = $this->identities->findIdForVerifiedEmail($email);
+                $affiliateId = $this->findCreatorForVerifiedEmail($email);
 
                 abort_if($affiliateId === null, 422, 'Affiliate email not found.');
             }
@@ -426,7 +427,7 @@ final class AffiliateMerchantService
         return $this->asMerchant($user, function () use ($user, $offerId, $affiliateEmail, $data): AffiliateOfferDeal {
             $offer = $this->offerFor($user, $offerId);
 
-            $affiliateId = $this->identities->findIdForVerifiedEmail(mb_strtolower(mb_trim($affiliateEmail)));
+            $affiliateId = $this->findCreatorForVerifiedEmail(mb_strtolower(mb_trim($affiliateEmail)));
 
             abort_if($affiliateId === null, 422, 'Affiliate email not found.');
 
@@ -464,7 +465,7 @@ final class AffiliateMerchantService
         return $this->asMerchant($user, function () use ($user, $offerId, $affiliateEmail, $code, $endsAt): AffiliateOfferCoupon {
             $offer = $this->offerFor($user, $offerId);
 
-            $affiliateId = $this->identities->findIdForVerifiedEmail(mb_strtolower(mb_trim($affiliateEmail)));
+            $affiliateId = $this->findCreatorForVerifiedEmail(mb_strtolower(mb_trim($affiliateEmail)));
 
             abort_if($affiliateId === null, 422, 'Affiliate email not found.');
 
@@ -524,15 +525,41 @@ final class AffiliateMerchantService
             return [];
         }
 
-        return User::query()
-            ->whereIn((new User)->getKeyName(), $ids)
-            ->get()
-            ->keyBy(fn (User $affiliate): string => (string) $affiliate->getKey())
-            ->all();
+        $directory = [];
+
+        foreach ($ids as $id) {
+            $affiliate = $this->identities->find($id);
+
+            if ($affiliate === null || $affiliate->ownerType !== (new User)->getMorphClass() || $affiliate->ownerId === null) {
+                continue;
+            }
+
+            $user = User::query()->whereKey($affiliate->ownerId)->whereNotNull('email_verified_at')->first();
+
+            if ($user instanceof User) {
+                $directory[$id] = $user;
+            }
+        }
+
+        return $directory;
+    }
+
+    private function findCreatorForVerifiedEmail(string $email): ?string
+    {
+        $user = User::query()->whereRaw('lower(email) = ?', [$email])->whereNotNull('email_verified_at')->first();
+
+        if (! $user instanceof User) {
+            return null;
+        }
+
+        return OwnerContext::withOwner($user, fn (): ?string => app(AffiliateReferenceReader::class)
+            ->forOwner($user->getMorphClass(), (string) $user->getKey())?->id);
     }
 
     private function asMerchant(User $user, Closure $callback): mixed
     {
+        abort_unless($user->hasVerifiedEmail(), 403);
+
         return OwnerContext::withOwner($user, $callback);
     }
 }
