@@ -445,7 +445,7 @@ final class AffiliateMarketplaceService
             ->whereHas('link', fn ($query) => $query->withoutOwnerScope()
                 ->whereNull('deactivated_at')
                 ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
-                ->where(fn ($query) => $query->whereNull('max_clicks')->orWhereColumn('human_clicks', '<', 'max_clicks')));
+                ->where(fn ($query) => $query->whereNull('max_clicks')->orWhereColumn('counted_clicks', '<', 'max_clicks')));
     }
 
     private function assertCreatorAccess(string $affiliateId): void
