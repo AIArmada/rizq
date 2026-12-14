@@ -1,11 +1,11 @@
-# RIZQ × Commerce Affiliate Network — audited master implementation program (v4: independent packages and official optional integration)
-**Status:** Version-controlled definitive architecture and findings baseline, 2026-12-14. The 154-item scope is provisional; the concrete refactoring plan has not been established. This document is not a live progress ledger. Track progress in [RIZQ #7](https://github.com/AIArmada/rizq/issues/7) and [Commerce #128](https://github.com/AIArmada/commerce/issues/128). All implementation items are unverified at publication.
+# RIZQ × Commerce Affiliate Network — audited master implementation program (v4.1: independent packages, optional integration and omnichannel Affiliates)
+**Status:** Version-controlled definitive architecture and findings baseline, 2026-12-14 (v4.1). The 154-item scope is provisional; the concrete refactoring plan has not been established. This document is not a live progress ledger. Track progress in [RIZQ #7](https://github.com/AIArmada/rizq/issues/7) and [Commerce #128](https://github.com/AIArmada/commerce/issues/128). All implementation items are unverified at publication.
 **Reviewed baseline:** [Commerce f2859f025b9e19bf7e388f5249caab116c7f58a1](https://github.com/AIArmada/commerce/tree/f2859f025b9e19bf7e388f5249caab116c7f58a1), [RIZQ e251427347db3387f53c59dcf53038bef8040550](https://github.com/AIArmada/rizq/tree/e251427347db3387f53c59dcf53038bef8040550); RIZQ CI pin 6e707f00a41aa1a6d71fff2fc1f3f10c5300102f. Revalidate heads in W00.
 **Goal:** a complete, trustworthy, commercially viable multi-merchant affiliate marketplace. RIZQ is the reference consumer, not a duplicate domain engine. Parity means correctness, security, completeness and usability, not identical features or file counts.
 
 **Commerce companion tracker:** [AIArmada/commerce#128](https://github.com/AIArmada/commerce/issues/128). Commerce-side work uses the same wave IDs and paired release gates.
 **Version-controlled planning baseline:** [RIZQ documentation PR #8](https://github.com/AIArmada/rizq/pull/8) (documentation only; living progress stays in the linked issues).
-**Definitive architecture (v4, 2026-12-14):** [Commerce decision record and source audit](https://github.com/AIArmada/commerce/blob/bd47613ffd4085316967b98354b9dd37d5b5344b/docs/affiliate-network-integration-audit.md) ([PR #129](https://github.com/AIArmada/commerce/pull/129)). D01–D12 settle the architecture, M01–M09 define deployment modes, Q01–Q12 identify evidence/design questions to resolve during refactoring planning. Affiliates and Affiliate Network remain independently usable; Network supports manual/external programs without Affiliates and is not a second automated program engine. Commerce provides explicit, official optional native integration (existing adapters preferred, dedicated bridge only if evidence warrants). RIZQ requires both and activates the integration; it owns UI/product/application composition, not domain authority. This supersedes v3's mandatory dependency proposal. F01–F10 and A01–A12 remain open. The 154-item roadmap is a provisional scope inventory, not authorization to refactor or an approved sequencing plan. Documentation only in this phase.
+**Definitive architecture (v4.1, 2026-12-14):** [Commerce decision record and source audit](https://github.com/AIArmada/commerce/blob/ce28bb1a0f33cc3737b5068950104fade2b621a3/docs/affiliate-network-integration-audit.md) ([PR #129](https://github.com/AIArmada/commerce/pull/129)). D01–D13 settle the architecture (D13 establishes Affiliates-owned omnichannel verification), O01–O12 define offline/service capability requirements, M01–M09 define deployment modes, Q01–Q13 identify evidence/design questions to resolve during refactoring planning. Affiliates and Affiliate Network remain independently usable; Network supports manual/external programs without Affiliates and is not a second automated program engine. Commerce provides explicit, official optional native integration (existing adapters preferred, dedicated bridge only if evidence warrants). RIZQ requires both and activates the integration; it owns UI/product/application composition, not domain authority. This supersedes v3's mandatory dependency proposal. F01–F10 and A01–A12 remain open. The 154-item roadmap is a provisional scope inventory, not authorization to refactor or an approved sequencing plan. Documentation only in this phase.
 
 ## 1. Architectural decisions and boundaries
 - **Commerce Affiliates** owns canonical affiliate program execution: affiliate identities, programs, memberships, commission rules/tiers/bonuses, creator attribution/conversions, fraud, creator earnings and payouts. **Commerce Affiliate Network** owns merchant–creator commercial relationships, onboarding, agreements, marketplace offers, funding/receivables, fees, settlement, merchant risk/disputes and external integrations. In integrated mode it delegates actual program execution through Commerce's optional integration; in standalone mode it records authorized manual/external program outcomes.
@@ -18,6 +18,16 @@
 - Native Eloquent reads may remain where intentional, scoped and presentation-specific. Do not move all UI queries into packages for purity; centralize authoritative lifecycle/financial/authorization semantics. Dune must understand native Laravel, not distort Laravel to satisfy static analysis.
 - External merchant integration HTTP is appropriate; package-to-host calls use PHP APIs. Preserve third-party merchant independence. No microservices or separate databases unless measured need.
 - Scope exclusions: duplicate portals, forced traditional affiliate parity/MLM/ranks/downlines, general-purpose wallet or creator transfers, duplicated redirects or telemetry, speculative APIs, AI financial authorization/calculation, native apps until web evidence, universal commerce connectors, unrestricted international cash activation.
+
+### Affiliates-owned omnichannel transaction and commission lifecycle (D13; O01–O12)
+[Definitive capability and acceptance matrix](https://github.com/AIArmada/commerce/blob/ce28bb1a0f33cc3737b5068950104fade2b621a3/docs/affiliate-network-integration-audit.md#omnichannel-affiliate-program-capability--d13-2026-12-14). The independent Affiliates package must support online, offline, physical-premises, services and hybrid programs without Affiliate Network or RIZQ. Affiliates owns referral capture, attribution, evidence/verification, missing conversion claims, recognition of commissionable events, eligibility, rules, fraud/maturity, creator balance and payout. Merchant source systems own actual bookings, invoices, service delivery and payments; Affiliates verifies evidence for program purposes, not a new POS/invoice/service-management system. Network consumes verified outcome through optional integration (or authorized externally verified record in Network-only mode); owns commercial relationship, merchant funding/fees, settlement, merchant underreporting and commercial disputes. RIZQ is product UI and composition. Rewards owns optional customer points; Vouchers owns discounts; Links, Communications, Signals and payment integrations are reusable evidence/support infrastructure, not a new source of commission truth.
+
+- O01–O04: scoped referral passes/QR/codes, offline/online attribution, typed lead/visit/service/invoice/payment/milestone/recurring events; variable-price labour/parts/item/category rules and explicit eligible amount/currency, effective terms, idempotency and no double commission on deposits/final invoices, package purchase/redemption or split payments.
+- O05–O08: merchant/staff manual declarations, customer confirmation/receipt and missing transaction claims, POS/invoice/provider evidence, conflict/appeal, fraud/collusion/underreporting, replay and refund reconciliation. QR/attendance/receipt/confirmation alone is not proof of payment; risk-based evidence, privacy, audit, independent review and actual cash confirmation.
+- O09–O10: optional separately authorized customer verification rewards, funded and disclosed, idempotent grants/reversals in Rewards; no incentive to confirm incorrect amounts; default deny compensated patient/legal-client referrals and other regulated programs pending qualified approval; no reward workaround or sensitive clinical/legal data exposure.
+- O11–O12: merchant integration from manual portal to QR, POS/invoice, payment and API, no mandatory website/app. Standalone Affiliates physical workshop/service scenario with variable itemized invoice, missing/disputed transaction, refund, eligible commission, maturity and payout; equivalent RIZQ integrated flow plus commercial settlement; Network-only external/manual evidence remains supported.
+
+Q13: before planning refactoring, audit actual Affiliates and supporting Commerce package capabilities against O01–O12, distinguishing implemented, partial, missing, duplicated and out-of-scope; prove native extension points and tests. Map requirements into existing provisional W00–W14 IDs, not a parallel ledger. The scope expansion is a requirement, not a source-confirmed implementation or defect claim. Exact integration mechanics and pricing/reward economics remain open.
 
 ## 2. Source-grounded findings and evidence
 All findings are static observations or testable risk hypotheses, not runtime-certified vulnerabilities. Reproduce, classify, remediate and add regression tests at current exact head.
@@ -65,7 +75,7 @@ All items are OPEN and retained as provisional scope until the concrete refactor
 - [ ] W00.6 Execute scheduled commands against real fixtures.
 - [ ] W00.7 Inventory migrations/configuration/domain ownership.
 - [ ] W00.8 Inventory deployment and live-data constraints.
-- [ ] W00.9 Audit accessible consumers, A01–A12, F01–F10, D01–D12, M01–M09 and Q01–Q12; independent modes and optional integration.
+- [ ] W00.9 Audit accessible consumers, A01–A12, F01–F10, D01–D13, M01–M09, O01–O12 and Q01–Q13; independent modes and optional integration.
 - [ ] W00.10 Maintain acceptance/implementation ledger.
 Gate: reproducible exact baseline, failures resolved or explicitly dispositioned, no unknown live-schema assumptions.
 
@@ -99,14 +109,14 @@ Source inventory: [MarketplaceService](https://github.com/AIArmada/rizq/blob/e25
 Gate: explicit actor context, isolation, revoked permissions fail closed.
 
 ### W03 — Attribution and merchant ingestion (C/R, P0)
-- [ ] W03.1 Merchant conversion identity with legitimate item/event granularity.
+- [ ] W03.1 Canonical merchant/source conversion identity with legitimate item/event/payment/milestone granularity.
 - [ ] W03.2 Bounded collision-resistant idempotency representation.
 - [ ] W03.3 Unified replay/conflict validation.
-- [ ] W03.4 Attribution evidence and precedence.
-- [ ] W03.5 Cookie window, occurrence vs receipt time.
+- [ ] W03.4 Affiliates-owned online/offline attribution, referral passes/QR and transaction evidence/verification, precedence and source authority.
+- [ ] W03.5 Attribution window, pass expiry, occurrence vs receipt/validation/payment time.
 - [ ] W03.6 Link/coupon/native engine conflict resolution.
 - [ ] W03.7 Scoped credentials and request authorization.
-- [ ] W03.8 Refund/cancel/adjustment semantics.
+- [ ] W03.8 Refund/cancel/adjustment, partial/deposit/recurring and milestone payment semantics without duplicate credit.
 - [ ] W03.9 Durable ingestion/recovery.
 - [ ] W03.10 Multi-merchant/creator and concurrent replay regression tests.
 Gate: no duplicate credit, unauthorized attribution or accepted conflicting replay.
@@ -114,7 +124,7 @@ Gate: no duplicate credit, unauthorized attribution or accepted conflicting repl
 ### W04 — Ledger correctness (C, P0)
 - [ ] W04.1 Financial states/obligations/invariants.
 - [ ] W04.2 Effective-dated terms and immutable snapshots.
-- [ ] W04.3 Exact commission, fee and currency computation.
+- [ ] W04.3 Exact canonical Affiliates service/product/item commission and Network commercial fee/currency computation; immutable eligible base.
 - [ ] W04.4 Caps/prepaid funding consistency.
 - [ ] W04.5 Reversal/refund accounting, including late/settled adjustments.
 - [ ] W04.6 Separate merchant obligation, canonical creator obligation, ledger handoff and actual cash payment.
@@ -144,12 +154,12 @@ Gate: no double spend/disbursement, paid status requires confirmation, provider/
 - [ ] W06.2 Creator/merchant risk rules.
 - [ ] W06.3 Conversion/payout holds.
 - [ ] W06.4 Fraud investigation workflow.
-- [ ] W06.5 Missing conversion cases.
+- [ ] W06.5 Affiliates-owned missing conversion claims, customer confirmation and evidence disputes; Network commercial disputes distinct.
 - [ ] W06.6 Financial dispute/correction workflow.
 - [ ] W06.7 Appeals/reasoned decisions.
-- [ ] W06.8 Privacy lifecycle/data minimization.
+- [ ] W06.8 Privacy lifecycle/data minimization, receipt evidence and regulated service confidentiality.
 - [ ] W06.9 Tax/document/identity/custody assessment.
-- [ ] W06.10 Compliance review and real-money activation controls.
+- [ ] W06.10 Industry/jurisdiction default-deny eligibility, compliance review and real-money activation controls.
 Gate: reviewable adverse decisions; case resolution cannot bypass ledger/security.
 
 ### W07 — Creator product (R, P1)
@@ -159,7 +169,7 @@ Gate: reviewable adverse decisions; case resolution cannot bypass ledger/securit
 - [ ] W07.4 Applications/invitations.
 - [ ] W07.5 Link studio/creative library.
 - [ ] W07.6 Campaign organization/performance.
-- [ ] W07.7 Conversion history/receipts.
+- [ ] W07.7 Conversion history/receipts and customer verification/claims UX via canonical APIs; optional Rewards integration.
 - [ ] W07.8 Earnings, withdrawal/payment history.
 - [ ] W07.9 Support/notifications/education.
 - [ ] W07.10 Mobile/accessibility/localization.
@@ -194,7 +204,7 @@ Gate: routine operations without database edits; every sensitive bulk action aut
 ### W10 — Merchant developer platform (C/R, P1)
 - [ ] W10.1 Integration docs and examples.
 - [ ] W10.2 Isolated sandbox.
-- [ ] W10.3 Test conversion wizard.
+- [ ] W10.3 Test conversion wizard for manual, QR, POS/invoice/payment and API evidence.
 - [ ] W10.4 API contracts/errors.
 - [ ] W10.5 Credential management/rotation.
 - [ ] W10.6 Webhook diagnostics/history.
@@ -247,7 +257,7 @@ Gate: measured representative capacity, crash recovery and restore evidence. Rel
 - [ ] W14.1 Domain and architecture audit.
 - [ ] W14.2 Financial reconciliation certification.
 - [ ] W14.3 Security and tenant isolation review.
-- [ ] W14.4 Merchant integration E2E.
+- [ ] W14.4 Merchant integration E2E, standalone offline/service Affiliates and integrated Network verification, Network-only external evidence.
 - [ ] W14.5 Creator E2E.
 - [ ] W14.6 Operator E2E.
 - [ ] W14.7 Mobile/accessibility review.
@@ -257,7 +267,7 @@ Gate: measured representative capacity, crash recovery and restore evidence. Rel
 Gate: no unresolved critical/high financial, security or integrity issues; approvals for actual money and production pilot.
 
 ### Mandatory package-boundary and official integration constraints (pre-refactoring)
-- W00: inventory A01–A12 and F01–F10, all feature/migration ownership, actual consumers, both Filament adapters, owner/payer identities, current tests, schedules and live data. Resolve Q01–Q12 in the decision record at appropriate gates; document exact plan before implementation. Preserve standalone Affiliates and standalone manual/external Network as permanent current capabilities.
+- W00: inventory A01–A12 and F01–F10, all feature/migration ownership, actual consumers, both Filament adapters, owner/payer identities, current tests, schedules and live data. Resolve Q01–Q13, including O01–O12 source audit, in the decision record at appropriate gates; document exact plan before implementation. Preserve standalone Affiliates and standalone manual/external Network as permanent current capabilities.
 - W01–W02: verified creator/participant mapping, program/merchant/offer authority and distinct offer permissions; native public APIs for program provisioning, enrollment, quote/commit, conversion, funding eligibility, balance and payout. Explicit actor/program/payer context, no global owner bypass. Prefer existing optional adapters and explicit activation; isolated Composer/autoload/CI proof before packaging decision; never enable integration just because a provider is present. Define authority per obligation, app-wide/per-program mode design and fail-closed behavior. No new shared core.
 - W03–W05: canonical event identity and arbitration, one selected commission authority, immutable gross/fee/net snapshot. Network owns commercial funding, receivables, fees and settlement; Affiliates owns integrated creator obligations/balance and payout, manual/external mode records validated external commission and actual payment evidence. No shadow automated program engine, duplicate obligation, balance, or paid authority. Prefunding proposed default for third-party merchants subject to approval; transparent pay-when-paid or authorized credit, separate owned-company obligations, no blanket guarantee. Consolidated payout only under same legal payer/currency; provider I/O outside locks; all paths honor funding/eligibility. Actual paid only on confirmed evidence.
 - W06–W12: reuse canonical program tiers, bonuses, fraud, creator support and payout in integrated mode; Network handles merchant risk, agreements, marketplace and integration. RIZQ UI/product, both Filament adapters aligned. Links click truth, Signals behavioral truth, selected program operator creator program truth and Network merchant commercial truth. Prevent duplicate events and reporting.
@@ -275,4 +285,4 @@ Open decisions/evidence: real production data/deployment state; completeness of 
 Review limitations: source-grounded planning and self-review, not exhaustive line-by-line monorepo audit, runtime testing, penetration test, financial certification or legal advice. No implementation claimed. Malaysia-first, performance targets, payout architecture and grouping are proposed decisions to validate, not binding external facts.
 
 ## 9. Initial execution ledger snapshot
-Initial status: W00–W14 open; 0/154 implementation items verified by documentation. Next action: derive and audit a concrete refactoring plan from the settled D01–D12 and source findings F01–F10/A01–A12, reconcile existing provisional wave IDs and address Q01–Q12 through design/verification gates. No refactoring starts in this documentation phase. Do not mark this issue closed on documentation completion; close only after verified scoped implementation and release-gate disposition.
+Initial status: W00–W14 open; 0/154 implementation items verified by documentation. Next action: derive and audit a concrete refactoring plan from the settled D01–D13 and source findings F01–F10/A01–A12, reconcile existing provisional wave IDs and address Q01–Q13 through design/verification gates. Include O01–O12 in refactoring planning. No refactoring starts in this documentation phase. Do not mark this issue closed on documentation completion; close only after verified scoped implementation and release-gate disposition.
