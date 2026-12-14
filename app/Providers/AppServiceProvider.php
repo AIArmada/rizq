@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use AIArmada\AffiliateNetwork\Events\ApplicationApproved;
+use AIArmada\CommerceSupport\Contracts\OwnerResolverInterface;
+use App\Support\AuthenticatedOwnerResolver;
 use AIArmada\CommerceSupport\Support\PublicHttpUrlGuard;
 use App\Listeners\MintDefaultOfferLink;
 use App\Models\User;
@@ -18,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(OwnerResolverInterface::class, AuthenticatedOwnerResolver::class);
         // TEST-ONLY: allow catalog sync from local `.test` merchant domains
         // via the package's sanctioned testing seam. Double-gated on local
         // env + explicit opt-in flag.

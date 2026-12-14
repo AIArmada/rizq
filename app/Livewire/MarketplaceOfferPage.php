@@ -7,7 +7,6 @@ namespace App\Livewire;
 use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
-use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -126,6 +125,6 @@ final class MarketplaceOfferPage extends Component
 
     private function affiliateId(): string
     {
-        return (string) Auth::user()->getKey();
+        return app(\App\Services\CreatorIdentity::class)->current();
     }
 }

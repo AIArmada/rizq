@@ -15,6 +15,8 @@ use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantProfilePage;
 use App\Livewire\MerchantSitePage;
 use App\Livewire\OfferInvitationPage;
+use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -36,6 +38,22 @@ Route::middleware('auth')->group(function (): void {
 
         return redirect()->route('home');
     })->name('logout');
+    Route::get('/email/verify', fn () => view('auth.verify-email'))->name('verification.notice');
+    Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
+        $request->fulfill();
+
+        return redirect()->route('affiliate.dashboard');
+    })->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
+    Route::post('/email/verification-notification', function (Request $request) {
+        if (! $request->user()->hasVerifiedEmail()) {
+            $request->user()->sendEmailVerificationNotification();
+        }
+
+        return back();
+    })->middleware('throttle:6,1')->name('verification.send');
+});
+
+Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/dashboard', fn () => redirect()->route('affiliate.dashboard'))->name('dashboard');
     Route::get('/affiliate', AffiliateDashboardPage::class)->name('affiliate.dashboard');
     Route::get('/affiliate/postbacks', CreatorPostbacksPage::class)->name('affiliate.postbacks');

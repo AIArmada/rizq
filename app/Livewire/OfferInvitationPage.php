@@ -6,7 +6,6 @@ namespace App\Livewire;
 
 use App\Support\ActionFailure;
 use App\Services\AffiliateMarketplaceService;
-use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 use Throwable;
 
@@ -49,6 +48,6 @@ final class OfferInvitationPage extends Component
 
     private function affiliateId(): string
     {
-        return (string) Auth::user()->getKey();
+        return app(\App\Services\CreatorIdentity::class)->current();
     }
 }
