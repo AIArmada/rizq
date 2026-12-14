@@ -78,7 +78,7 @@ final class AffiliateMarketplaceService
     private function orderedPublicOffers(?string $search = null): Builder
     {
         return $this->publicOfferQuery($search)
-            ->with(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
+            ->with(['site' => fn ($query) => $query->withoutOwnerScope()->where('status', SiteStatus::Verified)->whereNotNull('verified_at'), 'category' => fn ($query) => $query->withoutOwnerScope()->where('is_active', true), 'creatives' => fn ($query) => $query->withoutOwnerScope()->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
             ->orderByDesc('is_featured')
             ->orderByDesc('rate_base_bp')
             ->orderBy('id');
@@ -100,7 +100,7 @@ final class AffiliateMarketplaceService
 
         $offers = $this->publicOfferQuery()
             ->whereIn('id', $ids)
-            ->with(['site', 'category', 'creatives' => fn ($query) => $query->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
+            ->with(['site' => fn ($query) => $query->withoutOwnerScope()->where('status', SiteStatus::Verified)->whereNotNull('verified_at'), 'category' => fn ($query) => $query->withoutOwnerScope()->where('is_active', true), 'creatives' => fn ($query) => $query->withoutOwnerScope()->where('is_active', true)->where('type', CreativeType::Banner)->orderBy('sort_order')->orderBy('id')->with('media')])
             ->get()
             ->keyBy(static fn (AffiliateOffer $offer): string => (string) $offer->getKey());
 
@@ -311,6 +311,7 @@ final class AffiliateMarketplaceService
                 LikeSearch::orWhereLike($inner, 'domain', $pattern);
             }))
             ->withCount(['offers' => fn ($query) => $query
+                ->withoutOwnerScope()
                 ->where('status', OfferStatus::Published)
                 ->where('visibility', OfferVisibility::Public)])
             ->orderBy('name')

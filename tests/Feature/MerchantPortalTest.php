@@ -6,10 +6,12 @@ use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\MerchantDashboardPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;
 use App\Models\User;
+use App\Services\CreatorIdentity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -43,11 +45,11 @@ test('merchant cannot touch another merchant site', function (): void {
     $owner = merchantUser('Owner');
     $intruder = merchantUser('Intruder');
 
-    $site = AffiliateSite::factory()->pending()->create([
+    $site = OwnerContext::withOwner($owner, fn (): AffiliateSite => AffiliateSite::factory()->pending()->create([
         'domain' => 'owned.example',
         'owner_type' => $owner->getMorphClass(),
         'owner_id' => $owner->getKey(),
-    ]);
+    ]));
 
     Livewire::actingAs($intruder)
         ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
@@ -57,11 +59,11 @@ test('merchant cannot touch another merchant site', function (): void {
 test('verified merchant submits an offer draft and toggles auto-approve', function (): void {
     $user = merchantUser();
 
-    $site = AffiliateSite::factory()->verified()->create([
+    $site = OwnerContext::withOwner($user, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'drafts.example',
         'owner_type' => $user->getMorphClass(),
         'owner_id' => $user->getKey(),
-    ]);
+    ]));
 
     Livewire::actingAs($user)
         ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
@@ -86,11 +88,11 @@ test('verified merchant submits an offer draft and toggles auto-approve', functi
 test('pending merchant cannot submit offers', function (): void {
     $user = merchantUser();
 
-    $site = AffiliateSite::factory()->pending()->create([
+    $site = OwnerContext::withOwner($user, fn (): AffiliateSite => AffiliateSite::factory()->pending()->create([
         'domain' => 'pending-portal.example',
         'owner_type' => $user->getMorphClass(),
         'owner_id' => $user->getKey(),
-    ]);
+    ]));
 
     Livewire::actingAs($user)
         ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
@@ -104,23 +106,20 @@ test('pending merchant cannot submit offers', function (): void {
 test('merchant self-approves an application to their offer', function (): void {
     $user = merchantUser();
 
-    $site = AffiliateSite::factory()->verified()->create([
+    $site = OwnerContext::withOwner($user, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'approvals.example',
         'owner_type' => $user->getMorphClass(),
         'owner_id' => $user->getKey(),
-    ]);
-    $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
+    ]));
+    $offer = OwnerContext::withOwner($user, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create([
         'visibility' => 'public',
         'requires_approval' => true,
-    ]);
+    ]));
     $affiliate = User::factory()->create();
 
-    app(ApplyToOffer::class)
-        ->execute((string) $offer->getKey(), (string) $affiliate->getKey(), 'Please approve me.');
-
-    $application = AffiliateOfferApplication::query()
-        ->where('offer_id', $offer->getKey())
-        ->firstOrFail();
+    $affiliateId = app(CreatorIdentity::class)->for($affiliate);
+    $application = OwnerContext::withOwner($affiliate, fn (): AffiliateOfferApplication => app(ApplyToOffer::class)
+        ->execute((string) $offer->getKey(), $affiliateId, 'Please approve me.'));
 
     Livewire::actingAs($user)
         ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
@@ -133,11 +132,11 @@ test('merchant self-approves an application to their offer', function (): void {
 test('merchant updates postback integration without exposing the token', function (): void {
     $user = merchantUser();
 
-    $site = AffiliateSite::factory()->verified()->create([
+    $site = OwnerContext::withOwner($user, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'integration.example',
         'owner_type' => $user->getMorphClass(),
         'owner_id' => $user->getKey(),
-    ]);
+    ]));
 
     Livewire::actingAs($user)
         ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
