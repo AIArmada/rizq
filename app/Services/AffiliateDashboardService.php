@@ -14,7 +14,8 @@ use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
 use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
-use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorBalancesQuery;
+use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorCommercialSummaryQuery;
+use AIArmada\Affiliates\Features\Conversions\Api\BalanceReader;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\ConfigureCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\DeleteCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
@@ -43,36 +44,30 @@ final class AffiliateDashboardService
 
         $clicks = (int) ($totals->clicks ?? 0);
         $conversions = (int) ($totals->conversions ?? 0);
-        $summaries = app(CreatorBalancesQuery::class)->for($affiliateId);
-
+        $balances = app(BalanceReader::class)->forAffiliate($affiliateId);
+        $commercial = app(CreatorCommercialSummaryQuery::class)->for($affiliateId);
         $earnings = [];
-        $pendingEarnings = [];
-        $payableEarnings = [];
-        $paidEarnings = [];
-        $reversedEarnings = [];
+        $holding = [];
+        $available = [];
+        $pending = [];
+        $unfulfilled = [];
+        $recorded = [];
+        $hostPaid = [];
+        $reversed = [];
 
-        foreach ($summaries as $currency => $summary) {
-            $earned = $summary->netPayableMinor + $summary->paidMinor;
+        foreach ($balances as $balance) {
+            $currency = $balance->currency;
+            $earnings[$currency] = ($earnings[$currency] ?? 0) + $balance->lifetimeEarningsMinor;
+            $holding[$currency] = ($holding[$currency] ?? 0) + $balance->holdingMinor;
+            $available[$currency] = ($available[$currency] ?? 0) + $balance->availableMinor;
+        }
 
-            if ($earned !== 0) {
-                $earnings[$currency] = $earned;
-            }
-
-            if ($summary->pendingMinor !== 0) {
-                $pendingEarnings[$currency] = $summary->pendingMinor;
-            }
-
-            if ($summary->payableMinor !== 0) {
-                $payableEarnings[$currency] = $summary->payableMinor;
-            }
-
-            if ($summary->paidMinor !== 0) {
-                $paidEarnings[$currency] = $summary->paidMinor;
-            }
-
-            if ($summary->reversedMinor !== 0) {
-                $reversedEarnings[$currency] = $summary->reversedMinor;
-            }
+        foreach ($commercial as $currency => $summary) {
+            $pending[$currency] = $summary->pendingMinor;
+            $unfulfilled[$currency] = $summary->unfulfilledMinor;
+            $recorded[$currency] = $summary->recordedFulfillmentMinor;
+            $hostPaid[$currency] = $summary->verifiedHostPaidMinor;
+            $reversed[$currency] = $summary->reversedMinor;
         }
 
         $revenue = NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)->where('status', LegStatus::Posted)
@@ -87,11 +82,14 @@ final class AffiliateDashboardService
             'conversion_rate' => $clicks > 0 ? round(($conversions / $clicks) * 100, 1) : 0.0,
             'earnings' => $this->formatCurrencies($earnings),
             'earnings_by_currency' => $earnings,
-            'pending_earnings' => $this->formatCurrencies($pendingEarnings),
-            'payable_earnings' => $this->formatCurrencies($payableEarnings),
-            'paid_earnings' => $this->formatCurrencies($paidEarnings),
-            'reversed_earnings' => $this->formatCurrencies($reversedEarnings),
-            'balance_summaries' => $summaries,
+            'holding_earnings' => $this->formatCurrencies($holding),
+            'available_earnings' => $this->formatCurrencies($available),
+            'commercial_pending' => $this->formatCurrencies($pending),
+            'commercial_unfulfilled' => $this->formatCurrencies($unfulfilled),
+            'commercial_recorded' => $this->formatCurrencies($recorded),
+            'verified_host_paid' => $this->formatCurrencies($hostPaid),
+            'reversed_earnings' => $this->formatCurrencies($reversed),
+            'balance_summaries' => $balances,
         ];
     }
 

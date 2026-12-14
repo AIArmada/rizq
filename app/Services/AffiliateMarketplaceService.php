@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\CreativeType;
 use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
@@ -364,21 +365,31 @@ final class AffiliateMarketplaceService
 
     public function ensureDefaultLink(string $affiliateId, string $offerId): AffiliateOfferLink
     {
-        $offer = $this->accessibleOffer($offerId, $affiliateId);
+        $resolver = app(AffiliateIdentityResolver::class);
+        $affiliate = $resolver->find($affiliateId);
+        abort_unless($affiliate instanceof NetworkAffiliate, 404);
+        $owner = OwnerContext::fromTypeAndIdOrFail($affiliate->ownerType, $affiliate->ownerId);
+        abort_unless($owner instanceof User && $owner->hasVerifiedEmail(), 403);
 
-        return (new User)->getConnection()->transaction(function () use ($affiliateId, $offer): AffiliateOfferLink {
-            User::query()->whereKey($affiliateId)->lockForUpdate()->firstOrFail();
+        return OwnerContext::withOwner($owner, function () use ($affiliateId, $offerId, $resolver, $owner): AffiliateOfferLink {
+            $connection = $owner->getConnection();
 
-            $existing = $this->activeCreatorLinks($affiliateId)
-                ->where('offer_id', $offer->getKey())
-                ->orderBy('created_at')
-                ->orderBy('id')
-                ->first();
+            return $connection->transaction(function () use ($affiliateId, $offerId, $resolver, $connection): AffiliateOfferLink {
+                $resolver->lockForWrite($affiliateId, spl_object_id($connection));
+                $offer = $this->accessibleOffer($offerId, $affiliateId);
+                abort_unless($this->enrollment->isApprovedForOfferUnscoped($offerId, $affiliateId), 403);
 
-            return $existing ?? $this->createOfferLink->execute((string) $offer->getKey(), $affiliateId, [
-                'link_style' => 'short',
-                'metadata' => ['created_from' => 'auto_default'],
-            ]);
+                $existing = $this->activeCreatorLinks($affiliateId)
+                    ->where('offer_id', $offer->getKey())
+                    ->orderBy('created_at')
+                    ->orderBy('id')
+                    ->first();
+
+                return $existing ?? $this->createOfferLink->execute((string) $offer->getKey(), $affiliateId, [
+                    'link_style' => 'short',
+                    'metadata' => ['created_from' => 'auto_default'],
+                ]);
+            });
         });
     }
 
