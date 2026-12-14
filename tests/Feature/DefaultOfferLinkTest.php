@@ -50,6 +50,9 @@ function approvedEventFor(AffiliateOfferApplication $application, AffiliateOffer
         siteId: (string) $offer->site_id,
         affiliateId: (string) $application->affiliate_id,
         status: $application->status->value,
+        occurredAt: now()->toISOString(),
+        ownerType: $application->owner_type,
+        ownerId: $application->owner_id,
     );
 }
 
@@ -58,11 +61,11 @@ test('approval mints a default short link', function (): void {
     $this->actingAs($user);
     $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
-    $application = app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
+    $application = OwnerContext::withOwner($user, fn () => app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey()));
 
-    (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
+    (new MintDefaultOfferLink)->handle(approvedEventFor($application, $offer));
 
-    $link = AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->firstOrFail();
+    $link = OwnerContext::withOwner($user, fn () => AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->with('link')->firstOrFail());
 
     expect($link->metadata['created_from'] ?? null)->toBe('auto_default')
         ->and($link->link->slug_prefix)->toBeNull();
@@ -73,14 +76,14 @@ test('default link minting is idempotent', function (): void {
     $this->actingAs($user);
     $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
-    $application = app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
-    $event = approvedEventFor($application->refresh(), $offer);
+    $application = OwnerContext::withOwner($user, fn () => app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey()));
+    $event = approvedEventFor($application, $offer);
 
     $listener = new MintDefaultOfferLink;
     $listener->handle($event);
     $listener->handle($event);
 
-    expect(AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->count())->toBe(1);
+    expect(OwnerContext::withOwner($user, fn () => AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->where('offer_id', $offer->getKey())->count()))->toBe(1);
 });
 
 test('default links are not minted for pending applications', function (): void {
@@ -90,13 +93,13 @@ test('default links are not minted for pending applications', function (): void 
     $this->actingAs($user);
     $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite());
-    $application = app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
+    $application = OwnerContext::withOwner($user, fn () => app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey()));
 
     expect($application->status)->toBe(ApplicationStatus::Pending);
 
-    (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
+    (new MintDefaultOfferLink)->handle(approvedEventFor($application, $offer));
 
-    expect(AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->count())->toBe(0);
+    expect(OwnerContext::withOwner($user, fn () => AffiliateOfferLink::query()->where('affiliate_id', $affiliateId)->count()))->toBe(0);
 });
 
 test('listener is registered for approvals', function (): void {
@@ -111,7 +114,7 @@ test('instant approval dispatches the approved event', function (): void {
     $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
 
-    app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey());
+    OwnerContext::withOwner($user, fn () => app(AffiliateMarketplaceService::class)->applyToOffer($affiliateId, (string) $offer->getKey()));
 
     Event::assertDispatched(ApplicationApproved::class);
 });
@@ -122,9 +125,9 @@ test('marketplace cards copy the default link instead of minting', function (): 
     $affiliateId = app(CreatorIdentity::class)->for($user);
     $offer = defaultLinkOffer(defaultLinkSite(), ['requires_approval' => false]);
     $marketplace = app(AffiliateMarketplaceService::class);
-    $application = $marketplace->applyToOffer($affiliateId, (string) $offer->getKey());
-    (new MintDefaultOfferLink)->handle(approvedEventFor($application->refresh(), $offer));
-    $url = $marketplace->offerTrackingUrl(AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->firstOrFail());
+    $application = OwnerContext::withOwner($user, fn () => $marketplace->applyToOffer($affiliateId, (string) $offer->getKey()));
+    (new MintDefaultOfferLink)->handle(approvedEventFor($application, $offer));
+    $url = OwnerContext::withOwner($user, fn () => $marketplace->offerTrackingUrl(AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->where('affiliate_id', $affiliateId)->firstOrFail()));
 
     Livewire::actingAs($user)
         ->test(MarketplacePage::class)
@@ -140,23 +143,25 @@ test('default links exclude disabled and expired tracked links', function (): vo
     $this->actingAs($creator);
     $affiliateId = app(CreatorIdentity::class)->for($creator);
     $offerId = (string) $offer->getKey();
-    $marketplace->applyToOffer($affiliateId, $offerId);
-    $first = $marketplace->ensureDefaultLink($affiliateId, $offerId);
-    $first->update(['is_active' => false]);
+    OwnerContext::withOwner($creator, function () use ($marketplace, $affiliateId, $offerId): void {
+        $marketplace->applyToOffer($affiliateId, $offerId);
+        $first = $marketplace->ensureDefaultLink($affiliateId, $offerId);
+        $first->update(['is_active' => false]);
 
-    $expired = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
-    $expired->link->update(['expires_at' => now()->subDay()]);
-    $disabled = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
-    $disabled->link->update(['deactivated_at' => now()]);
-    $exhausted = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
-    $exhausted->link->update(['max_clicks' => 1, 'human_clicks' => 1]);
+        $expired = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
+        $expired->link->update(['expires_at' => now()->subDay()]);
+        $disabled = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
+        $disabled->link->update(['deactivated_at' => now()]);
+        $exhausted = app(CreateOfferLink::class)->execute($offerId, $affiliateId);
+        $exhausted->link->update(['max_clicks' => 1, 'total_clicks' => 1, 'human_clicks' => 0, 'counted_clicks' => 1]);
 
-    expect($marketplace->defaultLinkUrls($affiliateId, [$offerId]))->toBe([]);
+        expect($marketplace->defaultLinkUrls($affiliateId, [$offerId]))->toBe([]);
 
-    $replacement = $marketplace->ensureDefaultLink($affiliateId, $offerId);
+        $replacement = $marketplace->ensureDefaultLink($affiliateId, $offerId);
 
-    expect($replacement->getKey())->not->toBe($first->getKey())
-        ->and($marketplace->defaultLinkUrls($affiliateId, [$offerId]))
-        ->toBe([$offerId => $marketplace->offerTrackingUrl($replacement)])
-        ->and($marketplace->ensureDefaultLink($affiliateId, $offerId)->getKey())->toBe($replacement->getKey());
+        expect($replacement->getKey())->not->toBe($first->getKey())
+            ->and($marketplace->defaultLinkUrls($affiliateId, [$offerId]))
+            ->toBe([$offerId => $marketplace->offerTrackingUrl($replacement)])
+            ->and($marketplace->ensureDefaultLink($affiliateId, $offerId)->getKey())->toBe($replacement->getKey());
+    });
 });
