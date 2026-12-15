@@ -72,35 +72,39 @@ final class CellmaxxNetworkSeeder extends Seeder
             throw new RuntimeException('CellMaxx catalog sync failed. Check merchant HTTPS, credentials, and the active program.');
         }
 
-        $offer = $site->offers()->where('subject_key', 'CELLMAXX-5G-PRO')->firstOrFail();
-        $offer = app(UpdateOffer::class)->execute($offer, [
-            'requires_approval' => false,
-            'is_featured' => true,
-            'description' => 'Share the CellMaxx 5G Signal Booster Pro. Earn 15% on each RM 899 demo order, with a 30 day tracking window.',
-            'terms' => 'Demo program. No real charges or payouts. Share accurate product information and disclose your affiliate relationship.',
-            'network_fee_bp' => 200,
-        ], fromCatalogSync: true);
-        app(PublishOffer::class)->execute($offer);
+        OwnerContext::withOwner($merchant, function () use ($site): void {
+            $offer = $site->offers()->where('subject_key', 'CELLMAXX-5G-PRO')->firstOrFail();
+            $offer = app(UpdateOffer::class)->execute($offer, [
+                'requires_approval' => false,
+                'is_featured' => true,
+                'description' => 'Share the CellMaxx 5G Signal Booster Pro. Earn 15% on each RM 899 demo order, with a 30 day tracking window.',
+                'terms' => 'Demo program. No real charges or payouts. Share accurate product information and disclose your affiliate relationship.',
+                'network_fee_bp' => 200,
+            ], fromCatalogSync: true);
+            app(PublishOffer::class)->execute($offer);
 
-        $banner = $offer->creatives()->where('name', 'CellMaxx product image')->first()
-            ?? app(CreateCreative::class)->execute($offer, [
-                'name' => 'CellMaxx product image',
-                'type' => CreativeType::Banner,
-                'is_active' => true,
-                'sort_order' => 0,
-            ]);
+            $banner = $offer->creatives()->where('name', 'CellMaxx product image')->first()
+                ?? app(CreateCreative::class)->execute($offer, [
+                    'name' => 'CellMaxx product image',
+                    'type' => CreativeType::Banner,
+                    'is_active' => true,
+                    'sort_order' => 0,
+                ]);
 
-        if ($banner->getFirstMedia('creative_asset') === null) {
-            $banner->addMedia(public_path('images/cellmaxx-booster.png'))
-                ->preservingOriginal()
-                ->toMediaCollection('creative_asset');
-        }
+            if ($banner->getFirstMedia('creative_asset') === null) {
+                $banner->addMedia(public_path('images/cellmaxx-booster.png'))
+                    ->preservingOriginal()
+                    ->toMediaCollection('creative_asset');
+            }
+        });
 
-        AffiliateOffer::query()
-            ->whereHas('site', fn ($query) => $query->where('domain', 'rakan.tools')->whereNull('owner_type')->whereNull('owner_id'))
-            ->whereIn('slug', ['notion-for-builders', 'loom-for-remote-teams', 'wise-business'])
-            ->where('status', '!=', OfferStatus::Archived)
-            ->eachById(fn (AffiliateOffer $demoOffer) => app(ArchiveOffer::class)->execute($demoOffer));
+        OwnerContext::withOwner(null, function (): void {
+            AffiliateOffer::query()
+                ->whereHas('site', fn ($query) => $query->where('domain', 'rakan.tools')->whereNull('owner_type')->whereNull('owner_id'))
+                ->whereIn('slug', ['notion-for-builders', 'loom-for-remote-teams', 'wise-business'])
+                ->where('status', '!=', OfferStatus::Archived)
+                ->eachById(fn (AffiliateOffer $demoOffer) => app(ArchiveOffer::class)->execute($demoOffer));
+        });
 
         $this->command?->info('CellMaxx catalog connected. Creator: '.$creator->email.'; merchant: '.$merchant->email.'; operator: '.$operator->email.'.');
     }

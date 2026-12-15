@@ -6,6 +6,7 @@ namespace App\Livewire\Auth;
 
 use App\Models\User;
 use App\Services\AffiliateMarketplaceService;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -52,12 +53,13 @@ final class RegisterPage extends Component
 
         $this->reset(['password', 'password_confirmation']);
         Auth::login($user);
+        event(new Registered($user));
 
         if (request()->hasSession()) {
             request()->session()->regenerate();
         }
 
-        $this->redirect(route('affiliate.dashboard'), navigate: true);
+        $this->redirect(route('verification.notice'), navigate: true);
     }
 
     public function render(): mixed

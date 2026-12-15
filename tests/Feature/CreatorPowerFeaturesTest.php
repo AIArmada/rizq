@@ -1,6 +1,8 @@
 <?php
 
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
+use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
+use AIArmada\AffiliateNetwork\Data\PayoutOperator;
 use AIArmada\AffiliateNetwork\Data\PostbackEventType;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
@@ -21,6 +23,8 @@ use App\Livewire\MarketplaceOfferPage;
 use App\Models\User;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
+use App\Services\CreatorIdentity;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -28,17 +32,34 @@ use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
 
-function powerLink(AffiliateOffer $offer, string $affiliateId): AffiliateOfferLink
+function powerCreatorId(User $creator): string
 {
-    return app(CreateOfferLink::class)->execute((string) $offer->getKey(), $affiliateId);
+    return app(CreatorIdentity::class)->for($creator);
+}
+
+function powerCreatorSite(): AffiliateSite
+{
+    return OwnerContext::withOwner(User::factory()->create(), fn (): AffiliateSite => AffiliateSite::factory()->verified()->create());
+}
+
+function powerCreatorMerchant(AffiliateSite $site, Closure $callback): mixed
+{
+    return OwnerContext::withOwner(OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id), $callback);
+}
+
+function powerLink(AffiliateOffer $offer, User $creator): AffiliateOfferLink
+{
+    $id = powerCreatorId($creator);
+
+    return OwnerContext::withOwner($creator, fn (): AffiliateOfferLink => app(CreateOfferLink::class)->execute((string) $offer->getKey(), $id));
 }
 
 /**
  * @param  array<string, mixed>  $extra
  */
-function powerLeg(AffiliateOfferLink $link, int $revenueMinor, string $reference, array $extra = []): NetworkConversionLeg
+function powerLeg(AffiliateOfferLink $link, User $creator, int $revenueMinor, string $reference, int $commissionMinor, array $extra = []): NetworkConversionLeg
 {
-    return app(PostConversionLeg::class)->execute(
+    return OwnerContext::withOwner($creator, fn (): NetworkConversionLeg => app(PostConversionLeg::class)->execute(
         offerId: (string) $link->offer_id,
         affiliateId: (string) $link->affiliate_id,
         revenueMinor: $revenueMinor,
@@ -49,12 +70,14 @@ function powerLeg(AffiliateOfferLink $link, int $revenueMinor, string $reference
         eventType: (string) ($extra['event_type'] ?? 'purchase'),
         couponCode: $extra['coupon_code'] ?? null,
         subId: $extra['sub_id'] ?? null,
-    );
+        externalCommission: new ExternalCommissionOutcome((string) $link->site_id, $reference, (string) ($extra['event_type'] ?? 'purchase'), $commissionMinor, $link->currency, 'power-'.$reference),
+    ));
 }
 
 function powerOffer(AffiliateSite $site, array $attributes = []): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create(array_merge([
+    return powerCreatorMerchant($site, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create(array_merge([
+        'payout_operator' => PayoutOperator::HostManual,
         'requires_approval' => false,
         'currency' => 'MYR',
         'rate_base_bp' => 1000,
@@ -62,44 +85,47 @@ function powerOffer(AffiliateSite $site, array $attributes = []): AffiliateOffer
         'volume_tiers' => null,
         'network_fee_bp' => 0,
         'locking_days' => 0,
-    ], $attributes));
+    ], $attributes)));
 }
 
-test('dashboard exposes pending payable paid and reversed balance buckets', function (): void {
+test('dashboard separates pending commercial recorded and verified cash buckets', function (): void {
     $creator = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $site = powerCreatorSite();
 
     $payableOffer = powerOffer($site);
     $pendingOffer = powerOffer($site, ['rate_base_bp' => 1500, 'network_fee_bp' => 200, 'locking_days' => 5]);
     $paidOffer = powerOffer($site);
     $reversedOffer = powerOffer($site);
 
-    powerLeg(powerLink($payableOffer, (string) $creator->id), 10000, 'BUCKET-PAYABLE');
-    powerLeg(powerLink($pendingOffer, (string) $creator->id), 89900, 'BUCKET-PENDING', [
+    powerLeg(powerLink($payableOffer, $creator), $creator, 10000, 'BUCKET-PAYABLE', 1000);
+    powerLeg(powerLink($pendingOffer, $creator), $creator, 89900, 'BUCKET-PENDING', 13485, [
         'event_type' => 'purchase',
         'coupon_code' => 'SAVE10',
         'sub_id' => 'creator-sub',
     ]);
 
-    $paidLeg = powerLeg(powerLink($paidOffer, (string) $creator->id), 10000, 'BUCKET-PAID');
-    $paidLeg->forceFill(['fulfilled_at' => now()])->save();
+    $paidLeg = powerLeg(powerLink($paidOffer, $creator), $creator, 10000, 'BUCKET-RECORDED', 1000);
+    OwnerContext::withOwner($creator, fn () => $paidLeg->forceFill(['fulfilled_at' => now()])->save());
 
-    $reversedLeg = powerLeg(powerLink($reversedOffer, (string) $creator->id), 10000, 'BUCKET-REVERSED');
+    $reversedLeg = powerLeg(powerLink($reversedOffer, $creator), $creator, 10000, 'BUCKET-REVERSED', 1000);
     app(ReverseConversionLeg::class)->execute((string) $reversedLeg->getKey(), 'Demo refund');
 
-    $summary = app(AffiliateDashboardService::class)->summary((string) $creator->id);
+    $id = powerCreatorId($creator);
+    $summary = OwnerContext::withOwner($creator, fn (): array => app(AffiliateDashboardService::class)->summary($id));
 
-    expect($summary)->toHaveKeys(['clicks', 'conversions', 'revenue', 'links', 'conversion_rate', 'earnings', 'earnings_by_currency', 'pending_earnings', 'balance_summaries', 'payable_earnings', 'paid_earnings', 'reversed_earnings'])
-        ->and($summary['payable_earnings'])->toBe('RM 10.00')
-        ->and($summary['pending_earnings'])->toBe('RM 132.15')
-        ->and($summary['paid_earnings'])->toBe('RM 10.00')
-        ->and($summary['reversed_earnings'])->toBe('RM 0.00');
+    expect($summary)->toHaveKeys(['clicks', 'conversions', 'revenue', 'links', 'conversion_rate', 'earnings', 'earnings_by_currency', 'commercial_pending', 'balance_summaries', 'commercial_unfulfilled', 'commercial_recorded', 'verified_host_paid', 'reversed_earnings'])
+        ->and($summary['commercial_unfulfilled'])->toBe('RM 10.00')
+        ->and($summary['commercial_pending'])->toBe('RM 132.15')
+        ->and($summary['commercial_recorded'])->toBe('RM 10.00')
+        ->and($summary['reversed_earnings'])->toBe('RM 0.00')
+        ->and($summary['verified_host_paid'])->toBe('RM 0.00')
+        ->and($summary['available_earnings'])->toBe('RM 0.00');
 
     $this->actingAs($creator)->get('/affiliate')
         ->assertOk()
-        ->assertSee('Payable now')
-        ->assertSee('Pending lock')
-        ->assertSee('Paid')
+        ->assertSee('Available total')
+        ->assertSee('Awaiting fulfillment')
+        ->assertSee('Verified standalone cash')
         ->assertSee('Reversed')
         ->assertSee('RM 132.15')
         ->assertSee('purchase')
@@ -110,19 +136,19 @@ test('dashboard exposes pending payable paid and reversed balance buckets', func
 
 test('dashboard lists creator promo codes and custom deals', function (): void {
     $creator = User::factory()->create();
-    $offer = powerOffer(AffiliateSite::factory()->verified()->create(), ['name' => 'Creator Perks Offer']);
+    $offer = powerOffer($site = powerCreatorSite(), ['name' => 'Creator Perks Offer']);
 
-    AffiliateOfferCoupon::factory()
+    powerCreatorMerchant($site, fn () => AffiliateOfferCoupon::factory()
         ->forOffer($offer)
-        ->forAffiliateId((string) $creator->id)
+        ->forAffiliateId(powerCreatorId($creator))
         ->withCode('RIZQSAVE')
-        ->create();
+        ->create());
 
-    AffiliateOfferDeal::factory()
+    powerCreatorMerchant($site, fn () => AffiliateOfferDeal::factory()
         ->forOffer($offer)
-        ->forAffiliateId((string) $creator->id)
+        ->forAffiliateId(powerCreatorId($creator))
         ->percentage(2200)
-        ->create(['notes' => 'Bespoke rate']);
+        ->create(['notes' => 'Bespoke rate']));
 
     $this->actingAs($creator)->get('/affiliate')
         ->assertOk()
@@ -159,7 +185,7 @@ test('creator postback endpoints validate macros and store secrets encrypted', f
 
     $endpoint = CreatorPostbackEndpoint::query()->firstOrFail();
 
-    expect((string) $endpoint->affiliate_id)->toBe((string) $creator->id)
+    expect((string) $endpoint->affiliate_id)->toBe(powerCreatorId($creator))
         ->and($endpoint->http_method)->toBe('POST')
         ->and($endpoint->events)->toBe([PostbackEventType::ConversionRecorded->value])
         ->and(decrypt((string) $endpoint->signing_secret_encrypted))->toBe('top-secret-value');
@@ -168,16 +194,23 @@ test('creator postback endpoints validate macros and store secrets encrypted', f
 test('creator postback page shows delivery logs and deletes only owned endpoints', function (): void {
     $creator = User::factory()->create();
     $other = User::factory()->create();
-    $offer = powerOffer(AffiliateSite::factory()->verified()->create(), ['name' => 'Postback Scope Offer']);
+    $offer = powerOffer($site = powerCreatorSite(), ['name' => 'Postback Scope Offer']);
 
-    AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)->approved()->create();
-    $endpoint = CreatorPostbackEndpoint::factory()->forAffiliateId((string) $creator->id)->create([
-        'offer_id' => $offer->getKey(),
-    ]);
-    CreatorPostbackDelivery::factory()->forEndpoint($endpoint)->delivered()->create();
+    powerCreatorMerchant($site, fn () => AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))->approved()->create());
+    $leg = powerLeg(powerLink($offer, $creator), $creator, 10000, 'OWNED-POSTBACK', 1000);
+    $foreignLeg = powerLeg(powerLink($offer, $other), $other, 10000, 'FOREIGN-POSTBACK', 1000);
 
-    $foreign = CreatorPostbackEndpoint::factory()->forAffiliateId((string) $other->id)->create();
-    CreatorPostbackDelivery::factory()->forEndpoint($foreign)->failed('Foreign endpoint boom')->create();
+    $endpoint = OwnerContext::withOwner($creator, function () use ($creator, $offer, $leg): CreatorPostbackEndpoint {
+        $endpoint = CreatorPostbackEndpoint::factory()->forAffiliateId(powerCreatorId($creator))->create(['offer_id' => $offer->getKey()]);
+        CreatorPostbackDelivery::factory()->forEndpoint($endpoint)->delivered()->create(['leg_id' => $leg->getKey()]);
+
+        return $endpoint;
+    });
+
+    OwnerContext::withOwner($other, function () use ($other, $foreignLeg): void {
+        $foreign = CreatorPostbackEndpoint::factory()->forAffiliateId(powerCreatorId($other))->create();
+        CreatorPostbackDelivery::factory()->forEndpoint($foreign)->failed('Foreign endpoint boom')->create(['leg_id' => $foreignLeg->getKey()]);
+    });
 
     $this->actingAs($creator)->get(route('affiliate.postbacks'))
         ->assertOk()
@@ -188,26 +221,27 @@ test('creator postback page shows delivery logs and deletes only owned endpoints
         ->assertSee(PostbackEventType::ConversionRecorded->value)
         ->assertDontSee('Foreign endpoint boom');
 
-    $foreignEndpoint = CreatorPostbackEndpoint::factory()->forAffiliateId((string) $other->id)->create();
+    $foreignEndpoint = OwnerContext::withOwner($other, fn (): CreatorPostbackEndpoint => CreatorPostbackEndpoint::factory()->forAffiliateId(powerCreatorId($other))->create());
 
     try {
-        app(AffiliateDashboardService::class)->deletePostbackEndpoint((string) $creator->id, (string) $foreignEndpoint->getKey());
+        app(AffiliateDashboardService::class)->deletePostbackEndpoint(powerCreatorId($creator), (string) $foreignEndpoint->getKey());
         $this->fail('Deleting another creator endpoint should fail.');
     } catch (HttpException $exception) {
-        expect($exception->getStatusCode())->toBe(403);
+        expect($exception->getStatusCode())->toBe(404);
     }
 
     Livewire::actingAs($creator)->test(CreatorPostbacksPage::class)
         ->call('deleteEndpoint', (string) $endpoint->getKey())
         ->assertHasNoErrors();
 
-    expect(CreatorPostbackEndpoint::query()->whereKey($endpoint->getKey())->exists())->toBeFalse();
+    expect(CreatorPostbackEndpoint::query()->whereKey($endpoint->getKey())->exists())->toBeFalse()
+        ->and(OwnerContext::withOwner($other, fn (): bool => CreatorPostbackEndpoint::query()->whereKey($foreignEndpoint->getKey())->exists()))->toBeTrue();
 });
 
 test('link studio persists sub ids one two and three', function (): void {
     $creator = User::factory()->create();
-    $offer = powerOffer(AffiliateSite::factory()->verified()->create());
-    app(AffiliateMarketplaceService::class)->applyToOffer((string) $creator->id, (string) $offer->getKey());
+    $offer = powerOffer($site = powerCreatorSite());
+    OwnerContext::withOwner($creator, fn () => app(AffiliateMarketplaceService::class)->applyToOffer(powerCreatorId($creator), (string) $offer->getKey()));
 
     Livewire::actingAs($creator)->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
         ->set('linkCampaign', 'summer-campaign')
@@ -225,28 +259,26 @@ test('link studio persists sub ids one two and three', function (): void {
 
 test('approved private offers unlock link studio through an application', function (): void {
     $creator = User::factory()->create();
-    $offer = AffiliateOffer::factory()->published()->private()->forSite(AffiliateSite::factory()->verified()->create())->create([
-        'requires_approval' => false,
-    ]);
+    $offer = powerOffer($site = powerCreatorSite(), ['requires_approval' => false, 'visibility' => 'private']);
 
-    $invitation = AffiliateOfferInvitation::factory()
+    $invitation = powerCreatorMerchant($site, fn () => AffiliateOfferInvitation::factory()
         ->forOffer($offer)
-        ->forAffiliateId((string) $creator->id)
-        ->create(['auto_approve' => true]);
+        ->forAffiliateId(powerCreatorId($creator))
+        ->create(['auto_approve' => true]));
 
     $marketplace = app(AffiliateMarketplaceService::class);
-    $application = $marketplace->acceptInvitation((string) $invitation->token, (string) $creator->id);
+    $application = OwnerContext::withOwner($creator, fn () => $marketplace->acceptInvitation((string) $invitation->token, powerCreatorId($creator)));
 
     expect($application->status)->toBe(ApplicationStatus::Approved);
 
-    $link = $marketplace->createOfferLink((string) $creator->id, (string) $offer->getKey());
+    $link = OwnerContext::withOwner($creator, fn () => $marketplace->createOfferLink(powerCreatorId($creator), (string) $offer->getKey()));
 
     expect((string) $link->offer_id)->toBe((string) $offer->getKey());
 });
 
 test('creator postback offer scope requires an approved application', function (): void {
     $creator = User::factory()->create();
-    $offer = powerOffer(AffiliateSite::factory()->verified()->create(), ['name' => 'Private postback offer']);
+    $offer = powerOffer($site = powerCreatorSite(), ['name' => 'Private postback offer']);
     $data = [
         'offer_id' => (string) $offer->getKey(),
         'url_template' => 'https://hooks.test/rizq?leg={leg_id}',
@@ -255,36 +287,38 @@ test('creator postback offer scope requires an approved application', function (
     ];
 
     $dashboard = app(AffiliateDashboardService::class);
-    expect(fn () => $dashboard->createPostbackEndpoint((string) $creator->id, $data))
+    $this->actingAs($creator);
+    expect(fn () => $dashboard->createPostbackEndpoint(powerCreatorId($creator), $data))
         ->toThrow(HttpException::class);
     expect(CreatorPostbackEndpoint::query()->count())->toBe(0);
 
-    AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)->approved()->create();
+    powerCreatorMerchant($site, fn () => AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))->approved()->create());
 
-    $endpoint = $dashboard->createPostbackEndpoint((string) $creator->id, $data);
+    $endpoint = $dashboard->createPostbackEndpoint(powerCreatorId($creator), $data);
     expect($endpoint->offer_id)->toBe($offer->getKey());
 });
 
 test('creator perks paginate independently and never expose another creator records', function (): void {
     $creator = User::factory()->create();
     $other = User::factory()->create();
-    $site = AffiliateSite::factory()->verified()->create();
+    $site = powerCreatorSite();
 
     foreach (range(1, 13) as $index) {
         $offer = powerOffer($site, ['name' => sprintf('Perk offer %02d', $index)]);
-        AffiliateOfferCoupon::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)
-            ->withCode(sprintf('PERK%02d', $index))->create(['created_at' => now()->addSeconds($index)]);
-        AffiliateOfferDeal::factory()->forOffer($offer)->forAffiliateId((string) $creator->id)
-            ->percentage(1000 + $index)->create(['created_at' => now()->addSeconds($index)]);
+        powerCreatorMerchant($site, fn () => AffiliateOfferCoupon::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))
+            ->withCode(sprintf('PERK%02d', $index))->create(['created_at' => now()->addSeconds($index)]));
+        powerCreatorMerchant($site, fn () => AffiliateOfferDeal::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))
+            ->percentage(1000 + $index)->create(['created_at' => now()->addSeconds($index)]));
     }
 
     $foreign = powerOffer($site, ['name' => 'Foreign perk']);
-    AffiliateOfferCoupon::factory()->forOffer($foreign)->forAffiliateId((string) $other->id)->withCode('FOREIGNPERK')->create();
-    AffiliateOfferDeal::factory()->forOffer($foreign)->forAffiliateId((string) $other->id)->percentage(9000)->create();
+    powerCreatorMerchant($site, fn () => AffiliateOfferCoupon::factory()->forOffer($foreign)->forAffiliateId(powerCreatorId($other))->withCode('FOREIGNPERK')->create());
+    powerCreatorMerchant($site, fn () => AffiliateOfferDeal::factory()->forOffer($foreign)->forAffiliateId(powerCreatorId($other))->percentage(9000)->create());
 
+    $this->actingAs($creator);
     $service = app(AffiliateDashboardService::class);
-    expect($service->paginateCoupons((string) $creator->id)->total())->toBe(13)
-        ->and($service->paginateDeals((string) $creator->id)->total())->toBe(13);
+    expect($service->paginateCoupons(powerCreatorId($creator))->total())->toBe(13)
+        ->and($service->paginateDeals(powerCreatorId($creator))->total())->toBe(13);
 
     Livewire::actingAs($creator)->test(AffiliateDashboardPage::class)
         ->assertSee('PERK13')->assertDontSee('PERK01')->assertDontSee('FOREIGNPERK')

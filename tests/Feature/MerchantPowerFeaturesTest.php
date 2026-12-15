@@ -2,6 +2,9 @@
 
 use AIArmada\AffiliateNetwork\Contracts\DnsResolver;
 use AIArmada\AffiliateNetwork\Data\RestrictionContext;
+use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use App\Services\CreatorIdentity;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
@@ -31,10 +34,10 @@ uses(TestCase::class, RefreshDatabase::class);
  */
 function powerSite(User $owner, array $attributes = []): AffiliateSite
 {
-    return AffiliateSite::factory()->verified()->create(array_merge([
+    return OwnerContext::withOwner($owner, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create(array_merge([
         'owner_type' => $owner->getMorphClass(),
         'owner_id' => $owner->getKey(),
-    ], $attributes));
+    ], $attributes)));
 }
 
 /**
@@ -44,7 +47,9 @@ function powerSite(User $owner, array $attributes = []): AffiliateSite
  */
 function powerMerchantOffer(AffiliateSite $site, array $attributes = []): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create(array_merge([
+    $owner = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
+
+    return OwnerContext::withOwner($owner, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create(array_merge([
         'requires_approval' => false,
         'currency' => 'MYR',
         'rate_base_bp' => 1000,
@@ -52,12 +57,13 @@ function powerMerchantOffer(AffiliateSite $site, array $attributes = []): Affili
         'volume_tiers' => null,
         'network_fee_bp' => 0,
         'locking_days' => 0,
-    ], $attributes));
+    ], $attributes)));
 }
 
 describe('site verification', function (): void {
     test('pending site shows dns file and meta tag instructions before verifying', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant, [
             'status' => 'pending',
             'verified_at' => null,
@@ -82,6 +88,7 @@ describe('site verification', function (): void {
 
     test('dns verification flips a pending site to verified through the portal', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant, [
             'status' => 'pending',
             'verified_at' => null,
@@ -122,6 +129,7 @@ describe('site verification', function (): void {
 
     test('a failed verification keeps the site pending', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant, [
             'status' => 'pending',
             'verified_at' => null,
@@ -152,6 +160,7 @@ describe('site verification', function (): void {
 describe('integration and catalog token rotation', function (): void {
     test('portal shows all three conversion endpoints and rotates the catalog token once', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant, ['catalog_url' => 'https://shop.example/api/catalog']);
 
         $component = Livewire::actingAs($merchant)
@@ -177,6 +186,7 @@ describe('integration and catalog token rotation', function (): void {
 
     test('integration payload exposes void and adjust endpoints', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant, ['domain' => 'endpoint-shop.example']);
         $integration = app(AffiliateMerchantService::class)->integrationFor($site);
 
@@ -191,6 +201,7 @@ describe('integration and catalog token rotation', function (): void {
 describe('settlement locking and statements', function (): void {
     test('settlement settings persist through the site portal', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
 
         Livewire::actingAs($merchant)
@@ -212,6 +223,7 @@ describe('settlement locking and statements', function (): void {
 
     test('merchant statements render on the site portal', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
 
         $statement = MerchantStatement::factory()
@@ -240,6 +252,7 @@ describe('settlement locking and statements', function (): void {
 
     test('statements are ordered newest period first and pre-paid balance is displayed', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant, ['prepaid_balance_minor' => 123400, 'budget_currency' => 'MYR']);
 
         MerchantStatement::factory()->forSite($site)->forOwner($merchant)->create([
@@ -264,11 +277,12 @@ describe('settlement locking and statements', function (): void {
 describe('offer metrics controls and caps', function (): void {
     test('merchant offer portal renders performance metrics', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
         $offer = powerMerchantOffer($site, ['name' => 'Metrics Offer']);
         $creator = User::factory()->create();
 
-        app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $creator->getKey());
+        OwnerContext::withOwner($creator, fn () => app(CreateOfferLink::class)->execute((string) $offer->getKey(), app(CreatorIdentity::class)->for($creator)));
 
         Livewire::actingAs($merchant)
             ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
@@ -280,6 +294,7 @@ describe('offer metrics controls and caps', function (): void {
 
     test('published offer accepts deep linking fallback and every cap without touching terms', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
         $offer = powerMerchantOffer($site, ['name' => 'Locked Terms Offer', 'rate_base_bp' => 1200]);
 
@@ -312,6 +327,7 @@ describe('offer metrics controls and caps', function (): void {
 
     test('published offers still refuse term edits', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
         $offer = powerMerchantOffer($site, ['name' => 'Immutable Terms']);
 
@@ -330,6 +346,7 @@ describe('offer metrics controls and caps', function (): void {
 describe('draft power settings feed the package evaluators', function (): void {
     test('draft editor persists visibility locking restrictions promotions and event rates', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
         $offer = AffiliateOffer::factory()->draft()->forSite($site)->create([
             'name' => 'Draft Power Offer',
@@ -385,6 +402,7 @@ describe('draft power settings feed the package evaluators', function (): void {
 
     test('package restriction evaluator honours the saved draft restrictions', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
         $offer = AffiliateOffer::factory()->draft()->forSite($site)->create([
             'restrictions' => [
@@ -407,6 +425,7 @@ describe('draft power settings feed the package evaluators', function (): void {
 
     test('package promotion evaluator picks the saved draft promotion', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
         $offer = AffiliateOffer::factory()->draft()->forSite($site)->create([
             'active_promotions' => [[
@@ -425,8 +444,9 @@ describe('draft power settings feed the package evaluators', function (): void {
             ->and($winner['bonus_rate_bp'])->toBe(500);
     });
 
-    test('package ledger honours the saved draft event rates', function (): void {
+    test('external program ledger records explicit merchant event outcomes', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $creator = User::factory()->create();
         $site = powerSite($merchant);
         $offer = AffiliateOffer::factory()->published()->forSite($site)->create([
@@ -441,29 +461,31 @@ describe('draft power settings feed the package evaluators', function (): void {
             ],
         ]);
 
-        $link = app(CreateOfferLink::class)->execute((string) $offer->getKey(), (string) $creator->getKey());
+        $link = OwnerContext::withOwner($creator, fn () => app(CreateOfferLink::class)->execute((string) $offer->getKey(), app(CreatorIdentity::class)->for($creator)));
 
-        $purchase = app(PostConversionLeg::class)->execute(
+        $purchase = OwnerContext::withOwner($creator, fn () => app(PostConversionLeg::class)->execute(
             offerId: (string) $offer->getKey(),
-            affiliateId: (string) $creator->getKey(),
+            affiliateId: app(CreatorIdentity::class)->for($creator),
             revenueMinor: 50000,
             currency: 'MYR',
             externalReference: 'EVENT-PURCHASE',
             linkId: (string) $link->getKey(),
             siteId: (string) $site->getKey(),
             eventType: 'purchase',
-        );
+            externalCommission: new ExternalCommissionOutcome((string) $site->getKey(), 'EVENT-PURCHASE', 'purchase', 1500, 'MYR', 'test-EVENT-PURCHASE'),
+        ));
 
-        $subscription = app(PostConversionLeg::class)->execute(
+        $subscription = OwnerContext::withOwner($creator, fn () => app(PostConversionLeg::class)->execute(
             offerId: (string) $offer->getKey(),
-            affiliateId: (string) $creator->getKey(),
+            affiliateId: app(CreatorIdentity::class)->for($creator),
             revenueMinor: 50000,
             currency: 'MYR',
             externalReference: 'EVENT-SUBSCRIPTION',
             linkId: (string) $link->getKey(),
             siteId: (string) $site->getKey(),
             eventType: 'subscription',
-        );
+            externalCommission: new ExternalCommissionOutcome((string) $site->getKey(), 'EVENT-SUBSCRIPTION', 'subscription', 4000, 'MYR', 'test-EVENT-SUBSCRIPTION'),
+        ));
 
         expect($purchase->commission_minor)->toBe(1500)
             ->and($subscription->commission_minor)->toBe(4000);
@@ -473,7 +495,9 @@ describe('draft power settings feed the package evaluators', function (): void {
 describe('invitations custom deals and promo coupons', function (): void {
     test('merchant creates and revokes a private offer invitation', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $creator = User::factory()->create(['email' => 'invited-creator@example.com']);
+        app(CreatorIdentity::class)->for($creator);
         $site = powerSite($merchant);
         $offer = powerMerchantOffer($site, ['visibility' => 'private', 'requires_approval' => true]);
 
@@ -488,7 +512,7 @@ describe('invitations custom deals and promo coupons', function (): void {
 
         $invitation = AffiliateOfferInvitation::query()->where('offer_id', $offer->getKey())->firstOrFail();
 
-        expect($invitation->affiliate_id)->toBe((string) $creator->getKey())
+        expect($invitation->affiliate_id)->toBe(app(CreatorIdentity::class)->for($creator))
             ->and($invitation->auto_approve)->toBeTrue()
             ->and($invitation->expires_at)->not->toBeNull()
             ->and($invitation->isActive())->toBeTrue();
@@ -501,6 +525,7 @@ describe('invitations custom deals and promo coupons', function (): void {
 
     test('inviting an unknown affiliate email aborts with 422', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $site = powerSite($merchant);
         $offer = powerMerchantOffer($site, ['visibility' => 'unlisted']);
 
@@ -515,7 +540,9 @@ describe('invitations custom deals and promo coupons', function (): void {
 
     test('merchant upserts and revokes a custom affiliate deal', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $creator = User::factory()->create(['email' => 'deal-creator@example.com']);
+        app(CreatorIdentity::class)->for($creator);
         $site = powerSite($merchant);
         $offer = powerMerchantOffer($site);
 
@@ -531,7 +558,7 @@ describe('invitations custom deals and promo coupons', function (): void {
 
         $deal = AffiliateOfferDeal::query()->where('offer_id', $offer->getKey())->firstOrFail();
 
-        expect($deal->affiliate_id)->toBe((string) $creator->getKey())
+        expect($deal->affiliate_id)->toBe(app(CreatorIdentity::class)->for($creator))
             ->and($deal->rate_base_bp)->toBe(2500)
             ->and($deal->network_fee_bp)->toBe(200)
             ->and($deal->notes)->toBe('Bespoke negotiated rate')
@@ -544,7 +571,9 @@ describe('invitations custom deals and promo coupons', function (): void {
 
     test('merchant assigns and revokes a promo coupon', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $creator = User::factory()->create(['email' => 'coupon-creator@example.com']);
+        app(CreatorIdentity::class)->for($creator);
         $site = powerSite($merchant);
         $offer = powerMerchantOffer($site);
 
@@ -559,7 +588,7 @@ describe('invitations custom deals and promo coupons', function (): void {
 
         $coupon = AffiliateOfferCoupon::query()->where('offer_id', $offer->getKey())->firstOrFail();
 
-        expect($coupon->affiliate_id)->toBe((string) $creator->getKey())
+        expect($coupon->affiliate_id)->toBe(app(CreatorIdentity::class)->for($creator))
             ->and($coupon->code)->toBe('RIZQSAVE')
             ->and($coupon->is_active)->toBeTrue()
             ->and($coupon->ends_at)->not->toBeNull();
@@ -571,6 +600,7 @@ describe('invitations custom deals and promo coupons', function (): void {
 
     test('merchant lists invitations deals and coupons with affiliate details', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $creator = User::factory()->create([
             'name' => 'Nadia Creator',
             'email' => 'nadia@example.com',
@@ -580,17 +610,17 @@ describe('invitations custom deals and promo coupons', function (): void {
 
         AffiliateOfferInvitation::factory()
             ->forOffer($offer)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
         AffiliateOfferDeal::factory()
             ->forOffer($offer)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->percentage(1800)
             ->create();
         AffiliateOfferCoupon::factory()
             ->forOffer($offer)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->withCode('NADIA10')
             ->create();
 
@@ -608,6 +638,7 @@ describe('invitations custom deals and promo coupons', function (): void {
 describe('cross-merchant isolation', function (): void {
     test('foreign merchant cannot verify rotate settle or read another merchant site', function (): void {
         $owner = User::factory()->create();
+        $this->actingAs($owner);
         $intruder = User::factory()->create();
 
         $site = powerSite($owner, [
@@ -618,7 +649,7 @@ describe('cross-merchant isolation', function (): void {
 
         Livewire::actingAs($intruder)
             ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
-            ->assertForbidden();
+            ->assertNotFound();
 
         $service = app(AffiliateMerchantService::class);
 
@@ -634,37 +665,39 @@ describe('cross-merchant isolation', function (): void {
                 $attempt();
                 $this->fail('Cross-merchant site access should be forbidden.');
             } catch (HttpException $exception) {
-                expect($exception->getStatusCode())->toBe(403);
+                expect($exception->getStatusCode())->toBeIn([403, 404]);
             }
         }
     });
 
     test('foreign merchant cannot touch offers controls invitations deals or coupons', function (): void {
         $owner = User::factory()->create();
+        $this->actingAs($owner);
         $intruder = User::factory()->create();
         $creator = User::factory()->create(['email' => 'shared-creator@example.com']);
+        app(CreatorIdentity::class)->for($creator);
 
         $site = powerSite($owner);
         $offer = powerMerchantOffer($site);
         $invitation = AffiliateOfferInvitation::factory()
             ->forOffer($offer)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
         $deal = AffiliateOfferDeal::factory()
             ->forOffer($offer)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->percentage(2000)
             ->create();
         $coupon = AffiliateOfferCoupon::factory()
             ->forOffer($offer)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->withCode('FOREIGN10')
             ->create();
 
         Livewire::actingAs($intruder)
             ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
-            ->assertForbidden();
+            ->assertNotFound();
 
         $service = app(AffiliateMerchantService::class);
 
@@ -683,7 +716,7 @@ describe('cross-merchant isolation', function (): void {
                 $attempt();
                 $this->fail('Cross-merchant offer access should be forbidden.');
             } catch (HttpException $exception) {
-                expect($exception->getStatusCode())->toBe(403);
+                expect($exception->getStatusCode())->toBe(404);
             }
         }
 
@@ -694,7 +727,9 @@ describe('cross-merchant isolation', function (): void {
 
     test('an offer action cannot target an invitation deal or coupon from another offer', function (): void {
         $merchant = User::factory()->create();
+        $this->actingAs($merchant);
         $creator = User::factory()->create(['email' => 'scope-creator@example.com']);
+        app(CreatorIdentity::class)->for($creator);
         $site = powerSite($merchant);
 
         $offer = powerMerchantOffer($site, ['name' => 'Scoped Offer']);
@@ -702,16 +737,16 @@ describe('cross-merchant isolation', function (): void {
 
         $foreignInvitation = AffiliateOfferInvitation::factory()
             ->forOffer($other)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
         $foreignDeal = AffiliateOfferDeal::factory()
             ->forOffer($other)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->create();
         $foreignCoupon = AffiliateOfferCoupon::factory()
             ->forOffer($other)
-            ->forAffiliateId((string) $creator->getKey())
+            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->withCode('OTHER10')
             ->create();
 
@@ -738,6 +773,7 @@ describe('cross-merchant isolation', function (): void {
 
 test('clearing settlement fields removes the existing cap and currency', function (): void {
     $merchant = User::factory()->create();
+    $this->actingAs($merchant);
     $site = powerSite($merchant, ['monthly_spend_cap_minor' => 250000, 'budget_currency' => 'USD']);
 
     Livewire::actingAs($merchant)
@@ -753,12 +789,13 @@ test('clearing settlement fields removes the existing cap and currency', functio
 
 test('an offer review cannot mutate another offer application even for the same merchant', function (): void {
     $merchant = User::factory()->create();
+    $this->actingAs($merchant);
     $creator = User::factory()->create();
     $site = powerSite($merchant);
     $offer = powerMerchantOffer($site);
     $other = powerMerchantOffer($site);
     $application = \AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication::factory()
-        ->forOffer($other)->forAffiliateId((string) $creator->getKey())->pending()->create();
+        ->forOffer($other)->forAffiliateId(app(CreatorIdentity::class)->for($creator))->pending()->create();
 
     expect(fn () => app(AffiliateMerchantService::class)->reviewApplication(
         $merchant, (string) $offer->getKey(), (string) $application->getKey(), true,

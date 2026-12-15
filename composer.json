@@ -48,11 +48,32 @@
                     "aiarmada/links": "dev-main"
                 }
             }
+        },
+        {
+            "type": "path",
+            "url": "../commerce/packages/affiliates",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "aiarmada/affiliates": "dev-main"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../commerce/packages/contacting",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "aiarmada/contacting": "dev-main"
+                }
+            }
         }
     ],
     "require": {
         "php": "^8.6",
         "aiarmada/affiliate-network": "dev-main",
+        "aiarmada/affiliates": "dev-main",
         "aiarmada/filament-affiliate-network": "dev-main",
         "filament/filament": "^5.12.5",
         "laravel/framework": "^13.45.0",

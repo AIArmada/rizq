@@ -2,6 +2,7 @@
 
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\MerchantIndexPage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,17 +14,21 @@ uses(TestCase::class, RefreshDatabase::class);
 
 function merchantDirectorySite(array $attributes = []): AffiliateSite
 {
-    return AffiliateSite::factory()->verified()->create([
+    $merchant = User::factory()->create();
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'directory-'.Str::random(8).'.example',
         ...$attributes,
-    ]);
+    ]));
 }
 
 function merchantDirectoryOffer(AffiliateSite $site): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create([
+    $merchant = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
+
+    return OwnerContext::withOwner($merchant, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create([
         'visibility' => 'public',
-    ]);
+    ]));
 }
 
 test('guests are redirected to login', function (): void {
@@ -35,10 +40,10 @@ test('index lists verified merchants with offer counts and profile links', funct
     $site = merchantDirectorySite(['name' => 'CellMaxx Store']);
     merchantDirectoryOffer($site);
     merchantDirectoryOffer($site);
-    $pending = AffiliateSite::factory()->pending()->create([
+    $pending = OwnerContext::withOwner(User::factory()->create(), fn (): AffiliateSite => AffiliateSite::factory()->pending()->create([
         'name' => 'Unverified Shop',
         'domain' => 'unverified-'.Str::random(8).'.example',
-    ]);
+    ]));
 
     $this->actingAs($user)->get(route('merchants.index'))
         ->assertOk()

@@ -34,7 +34,7 @@ final class AffiliateDashboardPage extends Component
 
     public function mount(): void
     {
-        $this->handle = (string) (Auth::user()->handle ?? '');
+        $this->handle = app(AffiliateMarketplaceService::class)->affiliateHandle($this->affiliateId());
     }
 
     public function saveHandle(): void
@@ -42,10 +42,10 @@ final class AffiliateDashboardPage extends Component
         $this->handle = PublicHandle::normalize($this->handle);
 
         $this->validate([
-            'handle' => [...PublicHandle::rules(), Rule::unique('users', 'handle')->ignore(Auth::id())],
+            'handle' => [...PublicHandle::rules(), Rule::unique((new \AIArmada\Affiliates\Features\Identity\Models\Affiliate)->getTable(), 'handle')->ignore($this->affiliateId())],
         ]);
 
-        Auth::user()->update(['handle' => $this->handle]);
+        \AIArmada\Affiliates\Features\Identity\Models\Affiliate::query()->whereKey($this->affiliateId())->firstOrFail()->update(['handle' => $this->handle]);
 
         $this->message = "Handle saved. New branded links will use @{$this->handle}.";
         $this->error = null;
@@ -104,7 +104,7 @@ final class AffiliateDashboardPage extends Component
 
     private function affiliateId(): string
     {
-        return (string) Auth::user()->getKey();
+        return app(\App\Services\CreatorIdentity::class)->current();
     }
 
     private function resetFeedback(): void

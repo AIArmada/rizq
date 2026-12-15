@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -17,8 +18,10 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response(): void
     {
-        $site = AffiliateSite::factory()->verified()->create();
-        AffiliateOffer::factory()->published()->forSite($site)->create(['name' => 'Homepage Test Offer']);
+        OwnerContext::withOwner(User::factory()->create(), function (): void {
+            $site = AffiliateSite::factory()->verified()->create();
+            AffiliateOffer::factory()->published()->forSite($site)->create(['name' => 'Homepage Test Offer']);
+        });
 
         $response = $this->get('/');
 

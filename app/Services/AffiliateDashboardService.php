@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
+use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
 use AIArmada\AffiliateNetwork\Data\LegStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
@@ -14,7 +16,8 @@ use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
 use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
-use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorBalancesQuery;
+use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorCommercialSummaryQuery;
+use AIArmada\Affiliates\Features\Conversions\Api\BalanceReader;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\ConfigureCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\DeleteCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
@@ -43,36 +46,30 @@ final class AffiliateDashboardService
 
         $clicks = (int) ($totals->clicks ?? 0);
         $conversions = (int) ($totals->conversions ?? 0);
-        $summaries = app(CreatorBalancesQuery::class)->for($affiliateId);
-
+        $balances = app(BalanceReader::class)->forAffiliate($affiliateId);
+        $commercial = app(CreatorCommercialSummaryQuery::class)->for($affiliateId);
         $earnings = [];
-        $pendingEarnings = [];
-        $payableEarnings = [];
-        $paidEarnings = [];
-        $reversedEarnings = [];
+        $holding = [];
+        $available = [];
+        $pending = [];
+        $unfulfilled = [];
+        $recorded = [];
+        $hostPaid = [];
+        $reversed = [];
 
-        foreach ($summaries as $currency => $summary) {
-            $earned = $summary->netPayableMinor + $summary->paidMinor;
+        foreach ($balances as $balance) {
+            $currency = $balance->currency;
+            $earnings[$currency] = ($earnings[$currency] ?? 0) + $balance->lifetimeEarningsMinor;
+            $holding[$currency] = ($holding[$currency] ?? 0) + $balance->holdingMinor;
+            $available[$currency] = ($available[$currency] ?? 0) + $balance->availableMinor;
+        }
 
-            if ($earned !== 0) {
-                $earnings[$currency] = $earned;
-            }
-
-            if ($summary->pendingMinor !== 0) {
-                $pendingEarnings[$currency] = $summary->pendingMinor;
-            }
-
-            if ($summary->payableMinor !== 0) {
-                $payableEarnings[$currency] = $summary->payableMinor;
-            }
-
-            if ($summary->paidMinor !== 0) {
-                $paidEarnings[$currency] = $summary->paidMinor;
-            }
-
-            if ($summary->reversedMinor !== 0) {
-                $reversedEarnings[$currency] = $summary->reversedMinor;
-            }
+        foreach ($commercial as $currency => $summary) {
+            $pending[$currency] = $summary->pendingMinor;
+            $unfulfilled[$currency] = $summary->unfulfilledMinor;
+            $recorded[$currency] = $summary->recordedFulfillmentMinor;
+            $hostPaid[$currency] = $summary->verifiedHostPaidMinor;
+            $reversed[$currency] = $summary->reversedMinor;
         }
 
         $revenue = NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)->where('status', LegStatus::Posted)
@@ -87,11 +84,14 @@ final class AffiliateDashboardService
             'conversion_rate' => $clicks > 0 ? round(($conversions / $clicks) * 100, 1) : 0.0,
             'earnings' => $this->formatCurrencies($earnings),
             'earnings_by_currency' => $earnings,
-            'pending_earnings' => $this->formatCurrencies($pendingEarnings),
-            'payable_earnings' => $this->formatCurrencies($payableEarnings),
-            'paid_earnings' => $this->formatCurrencies($paidEarnings),
-            'reversed_earnings' => $this->formatCurrencies($reversedEarnings),
-            'balance_summaries' => $summaries,
+            'holding_earnings' => $this->formatCurrencies($holding),
+            'available_earnings' => $this->formatCurrencies($available),
+            'commercial_pending' => $this->formatCurrencies($pending),
+            'commercial_unfulfilled' => $this->formatCurrencies($unfulfilled),
+            'commercial_recorded' => $this->formatCurrencies($recorded),
+            'verified_host_paid' => $this->formatCurrencies($hostPaid),
+            'reversed_earnings' => $this->formatCurrencies($reversed),
+            'balance_summaries' => $balances,
         ];
     }
 
@@ -99,11 +99,12 @@ final class AffiliateDashboardService
     public function conversions(string $affiliateId): Collection
     {
         return NetworkConversionLeg::query()->where('affiliate_id', $affiliateId)
-            ->with('offer')->latest()->limit(20)->get();
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()])->latest()->limit(20)->get();
     }
 
     public function paginateCoupons(string $affiliateId): LengthAwarePaginator
     {
+        $this->assertCreatorAccess($affiliateId);
         $now = CarbonImmutable::now();
 
         return AffiliateOfferCoupon::query()
@@ -116,13 +117,14 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer:id,name')
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name'])])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'couponsPage');
     }
 
     public function paginateDeals(string $affiliateId): LengthAwarePaginator
     {
+        $this->assertCreatorAccess($affiliateId);
         $now = CarbonImmutable::now();
 
         return AffiliateOfferDeal::query()
@@ -135,7 +137,7 @@ final class AffiliateDashboardService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer:id,name')
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name'])])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'dealsPage');
     }
@@ -203,10 +205,14 @@ final class AffiliateDashboardService
 
     public function deletePostbackEndpoint(string $affiliateId, string $endpointId): void
     {
-        $endpoint = CreatorPostbackEndpoint::query()->whereKey($endpointId)->first();
+        $this->assertCreatorAccess($affiliateId);
+
+        $endpoint = CreatorPostbackEndpoint::query()
+            ->where('affiliate_id', $affiliateId)
+            ->whereKey($endpointId)
+            ->first();
 
         abort_unless($endpoint instanceof CreatorPostbackEndpoint, 404);
-        abort_unless((string) $endpoint->affiliate_id === $affiliateId, 403, 'Unauthorized postback endpoint.');
 
         $this->deleteCreatorPostback->execute($endpointId);
     }
@@ -220,10 +226,17 @@ final class AffiliateDashboardService
 
     private function approvedOfferIdsQuery(string $affiliateId): \Illuminate\Database\Eloquent\Builder
     {
+        $this->assertCreatorAccess($affiliateId);
+
         return AffiliateOfferApplication::query()->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->where('status', ApplicationStatus::Approved)
             ->select('offer_id');
+    }
+
+    private function assertCreatorAccess(string $affiliateId): void
+    {
+        abort_unless(app(AffiliateIdentityResolver::class)->findAccessible($affiliateId) instanceof NetworkAffiliate, 403);
     }
 
     /** @param array<string, int> $amounts */
@@ -246,7 +259,7 @@ final class AffiliateDashboardService
         return AffiliateOfferLink::query()
             ->where('affiliate_id', $affiliateId)
             ->whereNotNull('link_id')
-            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope(), 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
             ->orderBy('id')
             ->limit($limit)
@@ -264,7 +277,7 @@ final class AffiliateDashboardService
             ->where('affiliate_id', $affiliateId)
             ->where('offer_id', $offerId)
             ->whereNotNull('link_id')
-            ->with(['offer', 'link' => fn ($query) => $query->withoutOwnerScope()])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope(), 'link' => fn ($query) => $query->withoutOwnerScope()])
             ->latest()
             ->orderBy('id')
             ->limit($limit)

@@ -4,6 +4,7 @@ use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\MarketplacePage;
 use App\Livewire\MerchantProfilePage;
 use App\Models\User;
@@ -16,18 +17,22 @@ uses(TestCase::class, RefreshDatabase::class);
 
 function profileSite(array $attributes = []): AffiliateSite
 {
-    return AffiliateSite::factory()->verified()->create([
+    $owner = isset($attributes['owner_id']) ? User::query()->findOrFail($attributes['owner_id']) : User::factory()->create();
+
+    return OwnerContext::withOwner($owner, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create([
         'domain' => 'profile-'.Str::random(8).'.example',
         ...$attributes,
-    ]);
+    ]));
 }
 
 function profileOffer(AffiliateSite $site, bool $requiresApproval = true): AffiliateOffer
 {
-    return AffiliateOffer::factory()->published()->forSite($site)->create([
+    $owner = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
+
+    return OwnerContext::withOwner($owner, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create([
         'visibility' => 'public',
         'requires_approval' => $requiresApproval,
-    ]);
+    ]));
 }
 
 test('guests are redirected to login', function (): void {
@@ -54,12 +59,13 @@ test('verified merchant profile shows brand details and only its own offers', fu
 
 test('pending and suspended sites return 404', function (): void {
     $user = User::factory()->create();
-    $pending = AffiliateSite::factory()->pending()->create([
+    $merchant = User::factory()->create();
+    $pending = OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->pending()->create([
         'domain' => 'pending-'.Str::random(8).'.example',
-    ]);
-    $suspended = AffiliateSite::factory()->suspended()->create([
+    ]));
+    $suspended = OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->suspended()->create([
         'domain' => 'suspended-'.Str::random(8).'.example',
-    ]);
+    ]));
 
     $this->actingAs($user)->get(route('merchants.show', $pending))->assertNotFound();
     $this->actingAs($user)->get(route('merchants.show', $suspended))->assertNotFound();
@@ -80,7 +86,8 @@ test('offer card on profile swaps apply for pending review after applying', func
     config(['affiliate-network.applications.auto_approve' => false]);
 
     $user = User::factory()->create();
-    $offer = profileOffer(profileSite());
+    $site = profileSite();
+    $offer = profileOffer($site);
 
     Livewire::actingAs($user)
         ->test(MerchantProfilePage::class, ['site' => (string) $offer->site_id])
@@ -88,8 +95,10 @@ test('offer card on profile swaps apply for pending review after applying', func
         ->call('applyToOffer', (string) $offer->getKey())
         ->assertSee('Pending review');
 
-    expect(AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->firstOrFail()->status)
-        ->toBe(ApplicationStatus::Pending);
+    $owner = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
+    $application = OwnerContext::withOwner($owner, fn (): AffiliateOfferApplication => AffiliateOfferApplication::query()->where('offer_id', $offer->getKey())->firstOrFail());
+
+    expect($application->status)->toBe(ApplicationStatus::Pending);
 });
 
 test('approved offer on profile offers a deep link that can be created', function (): void {
@@ -118,11 +127,11 @@ test('marketplace cards link to the merchant profile', function (): void {
 test('merchant site page previews the public profile once verified', function (): void {
     $merchant = User::factory()->create();
     $site = profileSite(['owner_type' => $merchant->getMorphClass(), 'owner_id' => $merchant->getKey()]);
-    $pending = AffiliateSite::factory()->pending()->create([
+    $pending = OwnerContext::withOwner($merchant, fn (): AffiliateSite => AffiliateSite::factory()->pending()->create([
         'domain' => 'preview-pending-'.Str::random(8).'.example',
         'owner_type' => $merchant->getMorphClass(),
         'owner_id' => $merchant->getKey(),
-    ]);
+    ]));
 
     $this->actingAs($merchant)->get(route('merchant.sites.show', $site))
         ->assertOk()

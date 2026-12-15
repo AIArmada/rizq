@@ -7,7 +7,6 @@ namespace App\Livewire;
 use App\Support\ActionFailure;
 use AIArmada\AffiliateNetwork\Data\PostbackEventType;
 use App\Services\AffiliateDashboardService;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -138,7 +137,7 @@ final class CreatorPostbacksPage extends Component
 
     private function affiliateId(): string
     {
-        return (string) Auth::user()->getKey();
+        return app(\App\Services\CreatorIdentity::class)->current();
     }
 
     private function resetFeedback(): void

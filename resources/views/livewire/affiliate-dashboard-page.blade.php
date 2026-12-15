@@ -12,16 +12,16 @@
         <div class="metric-card metric-card-dark"><div class="metric-icon metric-icon-dark">⌁</div><p>Tracked clicks</p><strong>{{ number_format($summary['clicks']) }}</strong><span class="metric-foot">{{ $summary['links'] }} active links <span class="float-right text-lg">›</span></span></div>
         <div class="metric-card"><div class="metric-icon">▥</div><p>Conversions</p><strong>{{ number_format($summary['conversions']) }}</strong><span class="metric-foot">{{ $summary['conversion_rate'] }}% conversion rate</span></div>
         <div class="metric-card"><div class="metric-icon">▣</div><p>Attributed revenue</p><strong>{{ $summary['revenue'] }}</strong><span class="metric-foot">Reported by merchants</span></div>
-        <div class="metric-card"><div class="metric-icon">♧</div><p>Earnings</p><strong>{{ $summary['earnings'] }}</strong><span class="metric-foot">Posted legs, net of network fee</span></div>
+        <div class="metric-card"><div class="metric-icon">♧</div><p>Earnings</p><strong>{{ $summary['earnings'] }}</strong><span class="metric-foot">Lifetime native earnings</span></div>
     </section>
 
     <section class="mt-3 panel-card">
-        <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><p class="eyebrow">Earnings balance</p><h2 class="mt-2 font-display text-2xl leading-none tracking-[-0.05em]">Where your money sits</h2></div><span class="text-[11px] font-semibold text-[#668575]">Posted legs, net of fees</span></div>
+        <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end"><div><p class="eyebrow">Earnings balance</p><h2 class="mt-2 font-display text-2xl leading-none tracking-[-0.05em]">Where your money sits</h2></div><span class="text-[11px] font-semibold text-[#668575]">Native balances; totals across payers are reporting only</span></div>
         <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div class="rounded-2xl border border-[#bcd9a1] bg-[#effbdc] p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#52764e]">Payable now</p><strong class="mt-1 block text-lg font-bold text-[#315f43]">{{ $summary['payable_earnings'] }}</strong></div>
-            <div class="rounded-2xl border border-[#dbe6dc] bg-[#fbfcf9] p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">Pending lock</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ $summary['pending_earnings'] }}</strong></div>
-            <div class="rounded-2xl border border-[#dbe6dc] bg-white p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">Paid</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ $summary['paid_earnings'] }}</strong></div>
-            <div class="rounded-2xl border border-[#edc0b8] bg-[#fff7f5] p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#a44338]">Reversed</p><strong class="mt-1 block text-lg font-bold text-[#a44338]">{{ $summary['reversed_earnings'] }}</strong></div>
+            <div class="rounded-2xl border border-[#bcd9a1] bg-[#effbdc] p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#52764e]">Available total</p><strong class="mt-1 block text-lg font-bold text-[#315f43]">{{ $summary['available_earnings'] }}</strong></div>
+            <div class="rounded-2xl border border-[#dbe6dc] bg-[#fbfcf9] p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">Native holding</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ $summary['holding_earnings'] }}</strong></div>
+            <div class="rounded-2xl border border-[#dbe6dc] bg-white p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#5c7a6c]">Verified standalone cash</p><strong class="mt-1 block text-lg font-bold text-[#0a2921]">{{ $summary['verified_host_paid'] }}</strong></div>
+            <div class="rounded-2xl border border-[#edc0b8] bg-[#fff7f5] p-4"><p class="text-[10px] font-black uppercase tracking-[0.16em] text-[#a44338]">Commercial reversals</p><strong class="mt-1 block text-lg font-bold text-[#a44338]">{{ $summary['reversed_earnings'] }}</strong></div>
         </div>
     </section>
 
@@ -30,7 +30,24 @@
             <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><p class="eyebrow">Click momentum</p><h2 class="mt-3 max-w-lg font-display text-3xl leading-[0.92] tracking-[-0.06em] sm:text-4xl">Steady traffic creates<br><span class="text-[#4b855d]">extraordinary possibility.</span></h2></div><span class="inline-flex items-center gap-1 rounded-full border border-[#d5e2d2] bg-white p-1 text-xs font-bold text-[#527463]" role="group" aria-label="Trend range"><button type="button" wire:click="$set('trendDays', 7)" class="rounded-full px-3 py-1.5 {{ $trendDays === 7 ? 'bg-[#082d25] text-white' : '' }}">7 days</button><button type="button" wire:click="$set('trendDays', 30)" class="rounded-full px-3 py-1.5 {{ $trendDays === 30 ? 'bg-[#082d25] text-white' : '' }}">30 days</button></span></div>
             @php($maxTrend = max(1, max(array_column($trend, 'value'))))
             <div class="chart-shell mt-8"><div class="chart-grid" aria-hidden="true"><span></span><span></span><span></span><span></span></div><div class="relative z-10 flex h-44 items-end gap-2 sm:h-52 sm:gap-3">@foreach($trend as $index => $point)<div wire:key="trend-{{ $index }}-{{ $point['label'] }}" class="flex h-full flex-1 flex-col items-center justify-end gap-3"><div class="relative flex h-full w-full items-end"><div class="chart-bar" style="height: {{ max(8, ($point['value'] / $maxTrend) * 100) }}%" title="{{ number_format($point['value']) }} clicks"></div></div><span class="text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $point['label'] }}</span></div>@endforeach</div></div>
-            <div class="mt-7 grid grid-cols-2 divide-x divide-[#e2ebe0] border-t border-[#e2ebe0] pt-5 sm:grid-cols-4"><div class="dashboard-stat"><span class="stat-icon">▣</span><div><strong>{{ $summary['revenue'] }}</strong><span>Attributed revenue</span></div></div><div class="dashboard-stat"><span class="stat-icon">⌁</span><div><strong>{{ number_format($summary['clicks']) }}</strong><span>Clicks</span></div></div><div class="dashboard-stat"><span class="stat-icon">↔</span><div><strong>{{ $summary['conversions'] }}</strong><span>Conversions</span></div></div><div class="dashboard-stat"><span class="stat-icon">%</span><div><strong>{{ $summary['conversion_rate'] }}%</strong><span>Conversion rate</span></div></div></div>
+            <div class="mt-6 space-y-3">
+        <h3 class="font-bold">Balances by payer and currency</h3>
+        @forelse($summary['balance_summaries'] as $balance)
+            <div wire:key="balance-{{ $balance->id }}" class="rounded-2xl border border-[#dbe6dc] p-4">
+                <p class="font-bold">{{ $balance->payerReference }} · {{ $balance->currency }}</p>
+                <p>Available: {{ app(\App\Services\AffiliateDashboardService::class)->money($balance->availableMinor, $balance->currency) }}</p>
+                <p>Holding: {{ app(\App\Services\AffiliateDashboardService::class)->money($balance->holdingMinor, $balance->currency) }}</p>
+                <p>Minimum payout: {{ app(\App\Services\AffiliateDashboardService::class)->money($balance->minimumPayoutMinor, $balance->currency) }}</p>
+            </div>
+        @empty
+            <p class="text-sm">No native balances yet.</p>
+        @endforelse
+        <h3 class="font-bold">Commercial network obligations</h3>
+        <p>Pending: {{ $summary['commercial_pending'] }}</p>
+        <p>Awaiting fulfillment: {{ $summary['commercial_unfulfilled'] }}</p>
+        <p>Recorded fulfillment (not proof of payment): {{ $summary['commercial_recorded'] }}</p>
+    </div>
+    <div class="mt-7 grid grid-cols-2 divide-x divide-[#e2ebe0] border-t border-[#e2ebe0] pt-5 sm:grid-cols-4"><div class="dashboard-stat"><span class="stat-icon">▣</span><div><strong>{{ $summary['revenue'] }}</strong><span>Attributed revenue</span></div></div><div class="dashboard-stat"><span class="stat-icon">⌁</span><div><strong>{{ number_format($summary['clicks']) }}</strong><span>Clicks</span></div></div><div class="dashboard-stat"><span class="stat-icon">↔</span><div><strong>{{ $summary['conversions'] }}</strong><span>Conversions</span></div></div><div class="dashboard-stat"><span class="stat-icon">%</span><div><strong>{{ $summary['conversion_rate'] }}%</strong><span>Conversion rate</span></div></div></div>
         </div>
         <div class="payout-card"><p class="eyebrow text-[#b9ef53]">Ready when you are</p><h2 class="mt-4 font-display text-4xl leading-[0.9] tracking-[-0.06em]">One good link can change the month.</h2><p class="mt-5 text-sm leading-6 text-[#c4ded0]">Apply to a marketplace offer and mint a tracked deep link. Put it where your best recommendations already live.</p><a href="{{ route('marketplace') }}" class="lime-button mt-7">Browse offers <span>→</span></a><div class="mt-7 space-y-4 border-t border-white/10 pt-5"><div class="trust-item trust-item-dark"><span>◉</span><div><strong>Transparent tracking</strong><p>See every click and conversion.</p></div></div><div class="trust-item trust-item-dark"><span>⌑</span><div><strong>Trusted attribution</strong><p>Every click is securely attributed to you.</p></div></div><div class="trust-item trust-item-dark"><span>♧</span><div><strong>Built on trust</strong><p>Real brands. Real value. Real people.</p></div></div></div></div>
     </section>
