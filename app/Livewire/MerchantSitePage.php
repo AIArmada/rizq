@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
+use App\Support\ActionFailure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -21,7 +22,7 @@ final class MerchantSitePage extends Component
      */
     private const array VERIFICATION_METHODS = ['dns', 'meta_tag', 'file'];
 
-    #[\Livewire\Attributes\Locked]
+    #[Locked]
     public string $siteId = '';
 
     public string $catalog_url = '';

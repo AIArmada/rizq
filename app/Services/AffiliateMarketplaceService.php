@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
-use AIArmada\CommerceSupport\Support\OwnerContext;
+use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\CreativeType;
 use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
@@ -24,26 +24,26 @@ use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\EvaluateActivePromotion;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\OfferDiscoveryQuery;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\OfferMetricsQuery;
-use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\AcceptOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\AcceptOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RejectOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Api\AgreementTerms;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Sites\Api\SitesApi;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
-use AIArmada\CommerceSupport\Support\PublicHandle;
 use AIArmada\CommerceSupport\Support\LikeSearch;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
-use Closure;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Pagination\LengthAwarePaginator;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use AIArmada\CommerceSupport\Support\PublicHandle;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -205,20 +205,20 @@ final class AffiliateMarketplaceService
             ->get();
     }
 
-    public function agreementForOffer(string $affiliateId, string $offerId): ?AgreementTerms
+    public function agreementForOffer(string $affiliateId, string $offerId, ?string $invitationToken = null): ?AgreementTerms
     {
         $this->assertAffiliatePrincipal($affiliateId);
 
-        $offer = $this->accessibleOffer($offerId, $affiliateId);
+        $offer = $this->accessibleOffer($offerId, $affiliateId, $invitationToken);
 
         return $this->withOfferOwner($offer, fn (): ?AgreementTerms => $this->enrollment->activeAgreementFor((string) $offer->getKey(), $affiliateId));
     }
 
-    public function pendingAgreementForOffer(string $affiliateId, string $offerId): ?AffiliateOfferAgreement
+    public function pendingAgreementForOffer(string $affiliateId, string $offerId, ?string $invitationToken = null): ?AffiliateOfferAgreement
     {
         $this->assertAffiliatePrincipal($affiliateId);
 
-        $offer = $this->accessibleOffer($offerId, $affiliateId);
+        $offer = $this->accessibleOffer($offerId, $affiliateId, $invitationToken);
 
         return AffiliateOfferAgreement::query()
             ->withoutOwnerScope()
@@ -229,10 +229,10 @@ final class AffiliateMarketplaceService
             ->first();
     }
 
-    public function acceptAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement
+    public function acceptAgreement(string $affiliateId, string $agreementId, ?string $invitationToken = null, ?string $expectedOfferId = null): AffiliateOfferAgreement
     {
-        $agreement = $this->creatorAgreement($affiliateId, $agreementId);
-        $offer = $this->accessibleOffer((string) $agreement->offer_id, $affiliateId);
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId, $expectedOfferId);
+        $offer = $this->accessibleOffer((string) $agreement->offer_id, $affiliateId, $invitationToken);
 
         return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->acceptOfferAgreement->execute(
             (string) $agreement->getKey(),
@@ -240,10 +240,10 @@ final class AffiliateMarketplaceService
         ));
     }
 
-    public function rejectAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement
+    public function rejectAgreement(string $affiliateId, string $agreementId, ?string $invitationToken = null, ?string $expectedOfferId = null): AffiliateOfferAgreement
     {
-        $agreement = $this->creatorAgreement($affiliateId, $agreementId);
-        $offer = $this->accessibleOffer((string) $agreement->offer_id, $affiliateId);
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId, $expectedOfferId);
+        $offer = $this->accessibleOffer((string) $agreement->offer_id, $affiliateId, $invitationToken);
 
         return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->rejectOfferAgreement->execute(
             (string) $agreement->getKey(),
@@ -251,11 +251,12 @@ final class AffiliateMarketplaceService
         ));
     }
 
-    private function creatorAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement
+    private function creatorAgreement(string $affiliateId, string $agreementId, ?string $expectedOfferId = null): AffiliateOfferAgreement
     {
+        abort_unless($agreementId === mb_strtolower($agreementId) && Str::isUuid($agreementId), 404);
+
         $this->assertAffiliatePrincipal($affiliateId);
         $this->assertCreatorAccess($affiliateId);
-        abort_unless(Str::isUuid($agreementId), 404);
 
         $agreement = AffiliateOfferAgreement::query()
             ->withoutOwnerScope()
@@ -264,6 +265,7 @@ final class AffiliateMarketplaceService
             ->first();
 
         abort_unless($agreement instanceof AffiliateOfferAgreement, 404);
+        abort_unless($expectedOfferId === null || (string) $agreement->offer_id === $expectedOfferId, 404);
 
         return $agreement;
     }

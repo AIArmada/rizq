@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use App\Support\ActionFailure;
+use AIArmada\Affiliates\Features\Identity\Models\Affiliate;
 use AIArmada\CommerceSupport\Support\PublicHandle;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
-use Illuminate\Support\Facades\Auth;
+use App\Services\CreatorIdentity;
+use App\Support\ActionFailure;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -42,10 +43,10 @@ final class AffiliateDashboardPage extends Component
         $this->handle = PublicHandle::normalize($this->handle);
 
         $this->validate([
-            'handle' => [...PublicHandle::rules(), Rule::unique((new \AIArmada\Affiliates\Features\Identity\Models\Affiliate)->getTable(), 'handle')->ignore($this->affiliateId())],
+            'handle' => [...PublicHandle::rules(), Rule::unique((new Affiliate)->getTable(), 'handle')->ignore($this->affiliateId())],
         ]);
 
-        \AIArmada\Affiliates\Features\Identity\Models\Affiliate::query()->whereKey($this->affiliateId())->firstOrFail()->update(['handle' => $this->handle]);
+        Affiliate::query()->whereKey($this->affiliateId())->firstOrFail()->update(['handle' => $this->handle]);
 
         $this->message = "Handle saved. New branded links will use @{$this->handle}.";
         $this->error = null;
@@ -104,7 +105,7 @@ final class AffiliateDashboardPage extends Component
 
     private function affiliateId(): string
     {
-        return app(\App\Services\CreatorIdentity::class)->current();
+        return app(CreatorIdentity::class)->current();
     }
 
     private function resetFeedback(): void

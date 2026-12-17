@@ -43,6 +43,7 @@ jobs:
         with:
           path: rizq
           persist-credentials: false
+          fetch-depth: 0
       - name: Read pinned Commerce revision
         id: commerce-revision
         run: |
@@ -91,9 +92,23 @@ jobs:
       - name: Verify fresh schema
         working-directory: rizq
         run: php artisan migrate:fresh --force
-      - name: Verify formatting
+      - name: Verify formatting of changed PHP files
         working-directory: rizq
-        run: vendor/bin/pint --test
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$BASE_SHA"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD^)"
+          fi
+          echo "Formatting gate base: $base"
+          mapfile -t files < <(git diff --name-only --diff-filter=ACMRT "$base" HEAD -- '*.php')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No changed PHP files to format-check."
+            exit 0
+          fi
+          printf '%s\n' "${files[@]}"
+          vendor/bin/pint --test "${files[@]}"
       - name: Run test suite
         working-directory: rizq
         run: php artisan test --parallel

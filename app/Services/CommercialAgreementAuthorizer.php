@@ -26,7 +26,11 @@ use Illuminate\Support\Str;
  * honored when it names the currently authenticated, verified user —
  * for creators, the affiliate profile owned by that user — and every
  * party is resolved from stored records. Possessing a well-formed
- * string is never sufficient.
+ * string is never sufficient. Operators may propose and manage terms,
+ * but an `admin:` reference never satisfies acceptance: acceptance must
+ * come from the actual verified counterparty principal (the affiliate
+ * owner for merchant-side proposals, the site-owning merchant for
+ * creator-side proposals), never from an operator asserting it.
  */
 final class CommercialAgreementAuthorizer implements CommercialAgreementAuthorizerContract
 {
@@ -51,6 +55,14 @@ final class CommercialAgreementAuthorizer implements CommercialAgreementAuthoriz
             throw new AuthorizationException('Commercial agreement proposal requires a valid offer and affiliate.');
         }
 
+        if ($this->eligibleAffiliateOwnerId($affiliateId) === null) {
+            throw new AuthorizationException('Commercial agreement proposal requires an existing verified affiliate.');
+        }
+
+        if (! AffiliateOffer::query()->withoutOwnerScope()->whereKey($offerId)->exists()) {
+            throw new AuthorizationException('Commercial agreement proposal requires an existing offer.');
+        }
+
         if ($this->isAdminActor($actorReference) || $this->isMerchantActorForOffer($actorReference, $offerId)) {
             return;
         }
@@ -71,10 +83,6 @@ final class CommercialAgreementAuthorizer implements CommercialAgreementAuthoriz
 
         if ($actorPrincipal === null || $proposerPrincipal === null || $actorPrincipal === $proposerPrincipal) {
             throw new AuthorizationException('Commercial agreement acceptance requires the counterparty actor.');
-        }
-
-        if ($this->isAdminActor($actorReference)) {
-            return;
         }
 
         if ($this->isCreatorActorForAffiliate($actorReference, (string) $agreement->affiliate_id)
@@ -212,6 +220,19 @@ final class CommercialAgreementAuthorizer implements CommercialAgreementAuthoriz
         $affiliateId = $this->creatorAffiliateId($actorReference);
 
         return $affiliateId === null ? null : $this->affiliateOwnerId($affiliateId);
+    }
+
+    private function eligibleAffiliateOwnerId(string $affiliateId): ?string
+    {
+        $ownerId = $this->affiliateOwnerId($affiliateId);
+
+        if ($ownerId === null) {
+            return null;
+        }
+
+        $owner = User::query()->whereKey($ownerId)->first();
+
+        return $owner instanceof User && $owner->hasVerifiedEmail() ? $ownerId : null;
     }
 
     private function affiliateOwnerId(string $affiliateId): ?string

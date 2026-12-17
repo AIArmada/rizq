@@ -1,25 +1,27 @@
 <?php
 
 use AIArmada\AffiliateNetwork\Contracts\DnsResolver;
-use AIArmada\AffiliateNetwork\Data\RestrictionContext;
+use AIArmada\AffiliateNetwork\Data\AgreementStatus;
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
-use AIArmada\CommerceSupport\Support\OwnerContext;
-use App\Services\CreatorIdentity;
+use AIArmada\AffiliateNetwork\Data\RestrictionContext;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\EvaluateActivePromotion;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\EvaluateOfferRestrictions;
-use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Models\MerchantStatement;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;
 use App\Models\User;
 use App\Services\AffiliateMerchantService;
+use App\Services\CreatorIdentity;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -795,12 +797,12 @@ test('an offer review cannot mutate another offer application even for the same 
     $site = powerSite($merchant);
     $offer = powerMerchantOffer($site);
     $other = powerMerchantOffer($site);
-    $application = \AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication::factory()
+    $application = AffiliateOfferApplication::factory()
         ->forOffer($other)->forAffiliateId(app(CreatorIdentity::class)->for($creator))->pending()->create();
 
     expect(fn () => app(AffiliateMerchantService::class)->reviewApplication(
         $merchant, (string) $offer->getKey(), (string) $application->getKey(), true,
     ))->toThrow(HttpException::class);
 
-    expect($application->refresh()->status)->toBe(\AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending);
+    expect($application->refresh()->status)->toBe(ApplicationStatus::Pending);
 });

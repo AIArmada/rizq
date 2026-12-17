@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use App\Support\ActionFailure;
 use AIArmada\AffiliateNetwork\Data\OfferDiscoveryFilter;
 use App\Services\AffiliateMarketplaceService;
-use Livewire\Attributes\Url;
+use App\Services\CreatorIdentity;
+use App\Support\ActionFailure;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 final class MarketplacePage extends Component
@@ -170,6 +171,6 @@ final class MarketplacePage extends Component
 
     private function affiliateId(): string
     {
-        return app(\App\Services\CreatorIdentity::class)->current();
+        return app(CreatorIdentity::class)->current();
     }
 }

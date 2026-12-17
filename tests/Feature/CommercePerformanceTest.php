@@ -1,23 +1,30 @@
 <?php
 
+use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCategory;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
-use AIArmada\Links\Models\LinkClick;
 use AIArmada\CommerceSupport\Support\OwnerContext;
-use App\Services\CreatorIdentity;
+use AIArmada\Links\Models\LinkClick;
 use App\Livewire\MerchantProfilePage;
 use App\Models\User;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use App\Services\AffiliateMerchantService;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use App\Services\CreatorIdentity;
+use Carbon\CarbonImmutable;
+use Filament\Support\Facades\FilamentTimezone;
+use Filament\Tables\Columns\TextColumn;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
@@ -160,7 +167,7 @@ test('merchant offer details paginate pending applications and preserve ownershi
     foreach (range(1, 28) as $index) {
         $affiliateId = performanceIdentity(User::factory()->create());
         OwnerContext::withOwner($merchant, fn () => AffiliateOfferApplication::factory()->forOffer($offer)->forAffiliateId($affiliateId)
-            ->state(['status' => $index <= 25 ? \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Pending : \AIArmada\AffiliateNetwork\Data\ApplicationStatus::Approved])->create());
+            ->state(['status' => $index <= 25 ? ApplicationStatus::Pending : ApplicationStatus::Approved])->create());
     }
 
     $service = app(AffiliateMerchantService::class);
@@ -180,10 +187,10 @@ test('marketplace card artwork ignores inactive creatives', function (): void {
     $site = performanceSite();
     $offer = performanceOffer($site, ['visibility' => 'public']);
 
-    $inactive = performanceAsMerchant($site, fn () => \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative::factory()->forOffer($offer)->create([
+    $inactive = performanceAsMerchant($site, fn () => AffiliateOfferCreative::factory()->forOffer($offer)->create([
         'type' => 'banner', 'is_active' => false, 'sort_order' => 0,
     ]));
-    $active = performanceAsMerchant($site, fn () => \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative::factory()->forOffer($offer)->create([
+    $active = performanceAsMerchant($site, fn () => AffiliateOfferCreative::factory()->forOffer($offer)->create([
         'type' => 'banner', 'is_active' => true, 'sort_order' => 1,
     ]));
 
@@ -198,7 +205,7 @@ test('user identity uses the canonical UUID version seven required by commerce o
     $id = $user->getKey();
 
     expect($id)->toBeString()
-        ->and(\Illuminate\Support\Str::isUuid($id))->toBeTrue()
+        ->and(Str::isUuid($id))->toBeTrue()
         ->and(substr($id, 14, 1))->toBe('7');
 
     $site = performanceSite($user);
@@ -211,12 +218,12 @@ test('fresh offer timestamps are immediately active across database engines', fu
     $site = performanceSite();
     $offer = performanceOffer($site);
 
-    expect(performanceAsMerchant($site, fn (): bool => $offer->fresh()->toRecord()->isActiveAt(\Carbon\CarbonImmutable::now())))->toBeTrue();
+    expect(performanceAsMerchant($site, fn (): bool => $offer->fresh()->toRecord()->isActiveAt(CarbonImmutable::now())))->toBeTrue();
 });
 
 test('click trend groups clicks by the configured local day rather than UTC midnight', function (): void {
     config(['app.display_timezone' => 'Asia/Kuala_Lumpur']);
-    $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-03 12:00:00', 'UTC'));
+    $this->travelTo(CarbonImmutable::parse('2026-12-03 12:00:00', 'UTC'));
     $creator = User::factory()->create();
     $offer = performanceOffer(performanceSite(), ['requires_approval' => false]);
     $link = performanceLink($offer, $creator);
@@ -226,7 +233,7 @@ test('click trend groups clicks by the configured local day rather than UTC midn
             'link_id' => $link->link_id,
             'subject_type' => $link->getMorphClass(),
             'subject_id' => $link->getKey(),
-            'occurred_at' => \Carbon\CarbonImmutable::parse($time, 'UTC'),
+            'occurred_at' => CarbonImmutable::parse($time, 'UTC'),
             'is_bot' => false,
         ]));
     }
@@ -239,11 +246,11 @@ test('click trend groups clicks by the configured local day rather than UTC midn
 
 test('filament date time formatting uses local display time while storage stays UTC', function (): void {
     expect(config('app.timezone'))->toBe('UTC')
-        ->and(\Filament\Support\Facades\FilamentTimezone::get())->toBe(config('app.display_timezone'));
+        ->and(FilamentTimezone::get())->toBe(config('app.display_timezone'));
 
-    $column = \Filament\Tables\Columns\TextColumn::make('created_at')->dateTime('Y-m-d H:i');
+    $column = TextColumn::make('created_at')->dateTime('Y-m-d H:i');
     expect($column->formatState('2026-12-02 16:00:00'))->toBe(
-        \Carbon\CarbonImmutable::parse('2026-12-02 16:00:00', 'UTC')->setTimezone(config('app.display_timezone'))->format('Y-m-d H:i')
+        CarbonImmutable::parse('2026-12-02 16:00:00', 'UTC')->setTimezone(config('app.display_timezone'))->format('Y-m-d H:i')
     );
 });
 
@@ -294,13 +301,13 @@ test('batched tracking link lookup and analytics keep constant database round tr
 
 test('public merchant listing query count remains bounded with a larger catalog', function (): void {
     $site = performanceSite();
-    $category = performanceAsMerchant($site, fn () => \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCategory::factory()->create());
+    $category = performanceAsMerchant($site, fn () => AffiliateOfferCategory::factory()->create());
     $create = function () use ($site, $category): void {
         $offer = performanceOffer($site, [
             'visibility' => 'public',
             'category_id' => $category->getKey(),
         ]);
-        performanceAsMerchant($site, fn () => \AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative::factory()->forOffer($offer)->create([
+        performanceAsMerchant($site, fn () => AffiliateOfferCreative::factory()->forOffer($offer)->create([
             'type' => 'banner',
             'is_active' => true,
         ]));
@@ -319,6 +326,7 @@ test('public merchant listing query count remains bounded with a larger catalog'
                     ->and($offer->creatives)->toHaveCount(1);
                 $offer->creatives->first()->getAssetUrl();
             }
+
             return count(DB::getQueryLog());
         } finally {
             DB::disableQueryLog();

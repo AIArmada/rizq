@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
+use App\Support\ActionFailure;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -16,7 +17,7 @@ final class MerchantOfferPage extends Component
 {
     use WithPagination;
 
-    #[\Livewire\Attributes\Locked]
+    #[Locked]
     public string $offerId = '';
 
     public bool $requires_approval = true;
@@ -467,6 +468,7 @@ final class MerchantOfferPage extends Component
     {
         $merchants = app(AffiliateMerchantService::class);
         $user = Auth::user();
+
         return view('livewire.merchant-offer-page', [
             ...$merchants->offerDetailsFor($user, $this->offerId),
             'money' => app(AffiliateDashboardService::class),

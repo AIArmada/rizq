@@ -5,29 +5,29 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
-use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
-use AIArmada\AffiliateNetwork\Data\LegStatus;
+use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
-use Illuminate\Pagination\LengthAwarePaginator;
+use AIArmada\AffiliateNetwork\Data\LegStatus;
+use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Data\AgreementStatus;
-use AIArmada\AffiliateNetwork\Data\CreatorEarningsStatement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorCommercialSummaryQuery;
-use AIArmada\Affiliates\Features\Conversions\Api\BalanceReader;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\ConfigureCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\DeleteCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackEndpoint;
+use AIArmada\Affiliates\Features\Conversions\Api\BalanceReader;
+use AIArmada\CommerceSupport\Support\MoneyFormatter;
+use AIArmada\Links\Models\LinkClick;
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use AIArmada\Links\Models\LinkClick;
-use AIArmada\CommerceSupport\Support\MoneyFormatter;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
@@ -109,14 +109,6 @@ final class AffiliateDashboardService
             'reversed_earnings' => $this->formatCurrencies($reversed),
             'balance_summaries' => $balances,
         ];
-    }
-
-    public function earningsStatement(string $affiliateId, string $currency, CarbonImmutable $periodStart, CarbonImmutable $periodEnd): CreatorEarningsStatement
-    {
-        $this->assertAffiliatePrincipal($affiliateId);
-        $this->assertCreatorAccess($affiliateId);
-
-        return app(CreatorCommercialSummaryQuery::class)->statementForPeriod($affiliateId, $currency, $periodStart, $periodEnd);
     }
 
     /** @return Collection<int, NetworkConversionLeg> */
@@ -256,7 +248,7 @@ final class AffiliateDashboardService
             ->orderBy('name')->orderBy('id')->get(['id', 'name']);
     }
 
-    private function approvedOfferIdsQuery(string $affiliateId): \Illuminate\Database\Eloquent\Builder
+    private function approvedOfferIdsQuery(string $affiliateId): Builder
     {
         $this->assertCreatorAccess($affiliateId);
 
