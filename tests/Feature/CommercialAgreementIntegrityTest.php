@@ -1399,7 +1399,6 @@ test('dashboard agreement decoration keeps stable query counts as offer pairs gr
 
     $makePair = function (string $name) use ($merchant, $creator, $site, $merchants, $marketplace, $creatorAffiliateId): void {
         $offer = integrityOffer($site, ['name' => $name]);
-        integrityCreatorId($creator);
 
         $this->actingAs($merchant);
         $versionOne = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'query-count-creator@example.com', ['network_fee_bp' => 100]);
@@ -1419,7 +1418,7 @@ test('dashboard agreement decoration keeps stable query counts as offer pairs gr
     $this->actingAs($creator);
     OwnerContext::withOwner($creator, fn () => $dashboard->paginateAgreements($creatorAffiliateId));
 
-    $measure = function () use ($creator, $creatorAffiliateId, $dashboard): int {
+    $measure = function () use ($creator, $creatorAffiliateId, $dashboard): array {
         DB::enableQueryLog();
 
         try {
@@ -1428,34 +1427,37 @@ test('dashboard agreement decoration keeps stable query counts as offer pairs gr
             expect($page->getCollection())->not->toBeEmpty()
                 ->and($page->getCollection()->every(fn ($agreement): bool => is_string($agreement->getAttribute('presentation_label')) && $agreement->getAttribute('presentation_label') !== ''))->toBeTrue();
 
-            return count(DB::getQueryLog());
+            return [count(DB::getQueryLog()), $page->total(), $page->getCollection()->pluck('offer_id')->unique()->count()];
         } finally {
             DB::disableQueryLog();
             DB::flushQueryLog();
         }
     };
 
-    $twoPairQueries = $measure();
+    [$twoPairQueries, $twoPairTotal, $twoPairOffers] = $measure();
+
+    expect([$twoPairTotal, $twoPairOffers])->toBe([4, 2]);
 
     $makePair('Query Count Offer Three');
     $makePair('Query Count Offer Four');
 
     $this->actingAs($creator);
-    expect($measure())->toBe($twoPairQueries);
+    [$fourPairQueries, $fourPairTotal, $fourPairOffers] = $measure();
+
+    expect($fourPairQueries)->toBe($twoPairQueries)
+        ->and([$fourPairTotal, $fourPairOffers])->toBe([8, 4]);
 });
 
-test('merchant agreement decoration keeps stable query counts as versions grow', function (): void {
+test('merchant agreement decoration keeps stable query counts as affiliate pairs grow', function (): void {
     $merchant = User::factory()->create();
-    $creatorOne = User::factory()->create(['email' => 'merchant-count-one@example.com']);
-    $creatorTwo = User::factory()->create(['email' => 'merchant-count-two@example.com']);
     $site = integritySite($merchant);
     $offer = integrityOffer($site, ['name' => 'Merchant Count Offer']);
-    $creatorOneId = integrityCreatorId($creatorOne);
-    $creatorTwoId = integrityCreatorId($creatorTwo);
     $merchants = app(AffiliateMerchantService::class);
     $marketplace = app(AffiliateMarketplaceService::class);
 
-    foreach ([[$creatorOne, $creatorOneId, 'merchant-count-one@example.com'], [$creatorTwo, $creatorTwoId, 'merchant-count-two@example.com']] as [$creator, $affiliateId, $email]) {
+    $makeAffiliatePair = function (User $creator, string $email) use ($merchant, $offer, $merchants, $marketplace): void {
+        $affiliateId = integrityCreatorId($creator);
+
         $this->actingAs($merchant);
         $versionOne = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), $email, ['network_fee_bp' => 100]);
 
@@ -1464,36 +1466,53 @@ test('merchant agreement decoration keeps stable query counts as versions grow',
 
         $this->actingAs($merchant);
         $merchants->renewAgreement($merchant, (string) $offer->getKey(), (string) $versionOne->getKey());
-    }
+    };
+
+    $makeAffiliatePair(User::factory()->create(['email' => 'merchant-count-one@example.com']), 'merchant-count-one@example.com');
+    $makeAffiliatePair(User::factory()->create(['email' => 'merchant-count-two@example.com']), 'merchant-count-two@example.com');
 
     $this->actingAs($merchant);
     $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
 
-    $measure = function () use ($merchant, $offer, $merchants): int {
+    // Count only agreements-table queries: offerDetailsFor also resolves
+    // the affiliate directory per distinct affiliate (pre-existing,
+    // unrelated loop), so a total-count assertion would conflate the
+    // two. The decoration itself must add no per-affiliate queries:
+    // the old per-pair activeAgreementFor read added one
+    // agreements-table query per distinct affiliate.
+    $measure = function () use ($merchant, $offer, $merchants): array {
         DB::enableQueryLog();
 
         try {
             DB::flushQueryLog();
             $details = $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
-            expect($details['agreements']->getCollection())->not->toBeEmpty()
-                ->and($details['agreements']->getCollection()->every(fn ($agreement): bool => is_string($agreement->getAttribute('presentation_label')) && $agreement->getAttribute('presentation_label') !== ''))->toBeTrue();
+            $collection = $details['agreements']->getCollection();
+            expect($collection)->not->toBeEmpty()
+                ->and($collection->every(fn ($agreement): bool => is_string($agreement->getAttribute('presentation_label')) && $agreement->getAttribute('presentation_label') !== ''))->toBeTrue();
 
-            return count(DB::getQueryLog());
+            $agreementQueries = collect(DB::getQueryLog())
+                ->filter(fn (array $entry): bool => str_contains($entry['query'], 'affiliate_network_offer_agreements'))
+                ->count();
+
+            return [$agreementQueries, $details['agreements']->total(), $collection->pluck('affiliate_id')->unique()->count()];
         } finally {
             DB::disableQueryLog();
             DB::flushQueryLog();
         }
     };
 
-    $twoVersionQueries = $measure();
+    [$twoPairQueries, $twoPairTotal, $twoPairAffiliates] = $measure();
 
-    foreach (['merchant-count-one@example.com', 'merchant-count-two@example.com'] as $email) {
-        $this->actingAs($merchant);
-        $merchants->proposeAgreement($merchant, (string) $offer->getKey(), $email, ['network_fee_bp' => 125]);
-    }
+    expect([$twoPairTotal, $twoPairAffiliates])->toBe([4, 2]);
+
+    $makeAffiliatePair(User::factory()->create(['email' => 'merchant-count-three@example.com']), 'merchant-count-three@example.com');
+    $makeAffiliatePair(User::factory()->create(['email' => 'merchant-count-four@example.com']), 'merchant-count-four@example.com');
 
     $this->actingAs($merchant);
-    expect($measure())->toBe($twoVersionQueries);
+    [$fourPairQueries, $fourPairTotal, $fourPairAffiliates] = $measure();
+
+    expect($fourPairQueries)->toBe($twoPairQueries)
+        ->and([$fourPairTotal, $fourPairAffiliates])->toBe([8, 4]);
 });
 
 test('signed merchant test events are isolated from financial obligations', function (): void {

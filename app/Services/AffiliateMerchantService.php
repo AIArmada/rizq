@@ -571,10 +571,11 @@ final class AffiliateMerchantService
     }
 
     /**
-     * Batch successor facts per affiliate pair and label each version
-     * from the authoritative native active-terms read. Stored status
-     * is never rewritten; the presentation distinguishes scheduled,
-     * active, superseded-in-effect, terminated, and rejected versions.
+     * Batch successor facts per affiliate pair (one grouped query)
+     * and label each version from native successor predicates
+     * against one captured as-of. Stored status is never rewritten;
+     * the presentation distinguishes scheduled, active,
+     * superseded-in-effect, terminated, and rejected versions.
      *
      * @param  Collection<int, AffiliateOfferAgreement>  $agreements
      */
