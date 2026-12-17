@@ -1516,17 +1516,21 @@ test('affiliate directory batches lookups and excludes foreign unverified malfor
     $creator = User::factory()->create(['email' => 'directory-creator@example.com']);
     $foreignCreator = User::factory()->create();
     $unverifiedCreator = User::factory()->create();
+    $sharedOwnerForeignCreator = User::factory()->create();
     $creatorAffiliateId = integrityCreatorId($creator);
     $foreignAffiliateId = integrityCreatorId($foreignCreator);
     $unverifiedAffiliateId = integrityCreatorId($unverifiedCreator);
+    $sharedOwnerAffiliateId = integrityCreatorId($sharedOwnerForeignCreator);
 
     DB::table(config('affiliates.database.tables.affiliates', 'affiliates'))->where('id', $foreignAffiliateId)->update(['owner_type' => 'foreign-owner']);
+    DB::table(config('affiliates.database.tables.affiliates', 'affiliates'))->where('id', $sharedOwnerAffiliateId)->update(['owner_type' => 'foreign-owner', 'owner_id' => (string) $creator->getKey()]);
     User::query()->whereKey($unverifiedCreator->getKey())->update(['email_verified_at' => null]);
 
     $this->actingAs($merchant);
     $directory = app(AffiliateMerchantService::class)->affiliateDirectory([
         $creatorAffiliateId,
         $foreignAffiliateId,
+        $sharedOwnerAffiliateId,
         $unverifiedAffiliateId,
         'not-a-uuid',
         Str::upper($creatorAffiliateId),

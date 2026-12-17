@@ -730,11 +730,14 @@ final class AffiliateMerchantService
             ->whereKey($ids)
             ->get(['id', 'owner_type', 'owner_id']);
 
-        $ownerIds = $affiliates
+        $eligibleAffiliates = $affiliates
             ->filter(fn (Affiliate $affiliate): bool => $affiliate->owner_type === $morphClass
                 && is_string($affiliate->owner_id)
                 && $affiliate->owner_id === mb_strtolower($affiliate->owner_id)
                 && Str::isUuid($affiliate->owner_id))
+            ->values();
+
+        $ownerIds = $eligibleAffiliates
             ->pluck('owner_id')
             ->unique()
             ->values()
@@ -752,8 +755,8 @@ final class AffiliateMerchantService
 
         $directory = [];
 
-        foreach ($affiliates as $affiliate) {
-            $owner = $usersById->get((string) ($affiliate->owner_id ?? ''));
+        foreach ($eligibleAffiliates as $affiliate) {
+            $owner = $usersById->get((string) $affiliate->owner_id);
 
             if ($owner instanceof User) {
                 $directory[(string) $affiliate->getKey()] = $owner;
