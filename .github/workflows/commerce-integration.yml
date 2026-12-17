@@ -81,6 +81,9 @@ jobs:
           composer validate --no-check-publish
           composer install --no-interaction --prefer-dist --no-scripts
           composer check-platform-reqs
+      - name: Audit locked dependencies
+        working-directory: rizq
+        run: composer audit --locked --no-interaction
       - name: Initialize application
         working-directory: rizq
         run: |
