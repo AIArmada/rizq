@@ -255,6 +255,17 @@ test('managed program proposals reject commission overrides but accept fee terms
     expect($terms)->not->toBeNull()
         ->and($terms->rateBaseBp)->toBeNull()
         ->and($terms->networkFeeBp)->toBe(250);
+
+    $this->actingAs($merchant);
+    $renewed = $merchants->renewAgreement($merchant, (string) $offer->getKey(), (string) $agreement->getKey());
+
+    expect($renewed->status)->toBe(AgreementStatus::Proposed)
+        ->and($renewed->version)->toBe(2)
+        ->and($renewed->rate_base_bp)->toBeNull()
+        ->and($renewed->rate_fixed_minor)->toBeNull()
+        ->and($renewed->currency)->toBe('MYR')
+        ->and($renewed->network_fee_bp)->toBe(250)
+        ->and($renewed->renewed_from_id)->toBe((string) $agreement->getKey());
 });
 
 test('foreign creator and merchant identifiers cannot act on agreements or read another creator terms', function (): void {
@@ -576,6 +587,43 @@ test('offer page stays bound to the locked offer and only the counterparty creat
 
     expect(AffiliateOfferApplication::query()->withoutOwnerScope()->where('offer_id', $foreignOffer->getKey())->where('affiliate_id', integrityCreatorId($otherCreator))->exists())->toBeTrue()
         ->and(AffiliateOfferApplication::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->where('affiliate_id', integrityCreatorId($otherCreator))->exists())->toBeFalse();
+});
+
+test('merchant agreement dates are interpreted in the display timezone and bounds are enforced', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'timezone-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    integrityCreatorId($creator);
+    $this->actingAs($merchant);
+
+    $startsAt = CarbonImmutable::now(config('app.display_timezone'))->addDay()->setTime(9, 0);
+    $endsAt = $startsAt->setTime(18, 0);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->set('agreement_affiliate_email', 'timezone-creator@example.com')
+        ->set('agreement_starts_at', $startsAt->format('Y-m-d\TH:i'))
+        ->set('agreement_ends_at', $endsAt->format('Y-m-d\TH:i'))
+        ->call('proposeAgreement')
+        ->assertSee('Agreement terms proposed');
+
+    $agreement = AffiliateOfferAgreement::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->firstOrFail();
+
+    expect($agreement->starts_at)->not->toBeNull()
+        ->and($agreement->starts_at->utc()->format('Y-m-d H:i'))->toBe($startsAt->copy()->utc()->format('Y-m-d H:i'))
+        ->and($agreement->ends_at)->not->toBeNull()
+        ->and($agreement->ends_at->utc()->format('Y-m-d H:i'))->toBe($endsAt->copy()->utc()->format('Y-m-d H:i'));
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->set('agreement_affiliate_email', 'timezone-creator@example.com')
+        ->set('agreement_starts_at', $endsAt->format('Y-m-d\TH:i'))
+        ->set('agreement_ends_at', $startsAt->format('Y-m-d\TH:i'))
+        ->call('proposeAgreement')
+        ->assertSee('Agreement expiry must be after its effective start');
+
+    expect(AffiliateOfferAgreement::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->count())->toBe(1);
 });
 
 test('merchant page rejects forged managed commission overrides visibly', function (): void {

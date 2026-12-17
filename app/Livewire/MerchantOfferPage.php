@@ -342,8 +342,8 @@ final class MerchantOfferPage extends Component
                 'currency' => ! $isManaged && $this->currency !== '' ? $this->currency : null,
                 'settlement_responsibility' => $this->agreement_settlement_responsibility,
                 'payment_terms_days' => $this->intOrNull($this->agreement_payment_terms_days),
-                'starts_at' => $this->agreement_starts_at !== '' ? $this->agreement_starts_at : null,
-                'ends_at' => $this->agreement_ends_at !== '' ? $this->agreement_ends_at : null,
+                'starts_at' => $this->agreement_starts_at !== '' ? CarbonImmutable::parse($this->agreement_starts_at, config('app.display_timezone'))->utc()->toIso8601String() : null,
+                'ends_at' => $this->agreement_ends_at !== '' ? CarbonImmutable::parse($this->agreement_ends_at, config('app.display_timezone'))->utc()->toIso8601String() : null,
                 'notes' => $this->agreement_notes !== '' ? $this->agreement_notes : null,
             ], static fn (mixed $value): bool => $value !== null && $value !== '');
 
