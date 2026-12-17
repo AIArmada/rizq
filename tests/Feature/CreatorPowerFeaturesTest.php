@@ -4,12 +4,12 @@ use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
 use AIArmada\AffiliateNetwork\Data\PayoutOperator;
 use AIArmada\AffiliateNetwork\Data\PostbackEventType;
+use AIArmada\AffiliateNetwork\Database\Factories\AffiliateOfferAgreementFactory;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\ReverseConversionLeg;
@@ -17,6 +17,7 @@ use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackEndpoint;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\CreatorPostbacksPage;
 use App\Livewire\MarketplaceOfferPage;
@@ -24,7 +25,6 @@ use App\Models\User;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use App\Services\CreatorIdentity;
-use AIArmada\CommerceSupport\Support\OwnerContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -111,6 +111,7 @@ test('dashboard separates pending commercial recorded and verified cash buckets'
     app(ReverseConversionLeg::class)->execute((string) $reversedLeg->getKey(), 'Demo refund');
 
     $id = powerCreatorId($creator);
+    $this->actingAs($creator);
     $summary = OwnerContext::withOwner($creator, fn (): array => app(AffiliateDashboardService::class)->summary($id));
 
     expect($summary)->toHaveKeys(['clicks', 'conversions', 'revenue', 'links', 'conversion_rate', 'earnings', 'earnings_by_currency', 'commercial_pending', 'balance_summaries', 'commercial_unfulfilled', 'commercial_recorded', 'verified_host_paid', 'reversed_earnings'])
@@ -134,7 +135,7 @@ test('dashboard separates pending commercial recorded and verified cash buckets'
         ->assertSee('Locks');
 });
 
-test('dashboard lists creator promo codes and custom deals', function (): void {
+test('dashboard lists creator promo codes and commercial agreements', function (): void {
     $creator = User::factory()->create();
     $offer = powerOffer($site = powerCreatorSite(), ['name' => 'Creator Perks Offer']);
 
@@ -144,17 +145,16 @@ test('dashboard lists creator promo codes and custom deals', function (): void {
         ->withCode('RIZQSAVE')
         ->create());
 
-    powerCreatorMerchant($site, fn () => AffiliateOfferDeal::factory()
+    powerCreatorMerchant($site, fn () => AffiliateOfferAgreementFactory::new()
         ->forOffer($offer)
-        ->forAffiliateId(powerCreatorId($creator))
-        ->percentage(2200)
-        ->create(['notes' => 'Bespoke rate']));
+        ->accepted()
+        ->create(['affiliate_id' => powerCreatorId($creator), 'rate_base_bp' => 2200, 'notes' => 'Bespoke rate']));
 
     $this->actingAs($creator)->get('/affiliate')
         ->assertOk()
         ->assertSee('Promo codes')
         ->assertSee('RIZQSAVE')
-        ->assertSee('Custom deals')
+        ->assertSee('Commercial agreements')
         ->assertSee('22.00%');
 });
 
@@ -247,7 +247,7 @@ test('link studio persists sub ids one two and three', function (): void {
         ->set('linkCampaign', 'summer-campaign')
         ->set('linkSub2', 'newsletter')
         ->set('linkSub3', 'hero-banner')
-        ->call('createOfferLink', (string) $offer->getKey())
+        ->call('createOfferLink')
         ->assertSee('Your new tracked link');
 
     $link = AffiliateOfferLink::query()->where('sub_id', 'summer-campaign')->firstOrFail();
@@ -307,25 +307,25 @@ test('creator perks paginate independently and never expose another creator reco
         $offer = powerOffer($site, ['name' => sprintf('Perk offer %02d', $index)]);
         powerCreatorMerchant($site, fn () => AffiliateOfferCoupon::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))
             ->withCode(sprintf('PERK%02d', $index))->create(['created_at' => now()->addSeconds($index)]));
-        powerCreatorMerchant($site, fn () => AffiliateOfferDeal::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))
-            ->percentage(1000 + $index)->create(['created_at' => now()->addSeconds($index)]));
+        powerCreatorMerchant($site, fn () => AffiliateOfferAgreementFactory::new()->forOffer($offer)->accepted()
+            ->create(['affiliate_id' => powerCreatorId($creator), 'rate_base_bp' => 1000 + $index, 'created_at' => now()->addSeconds($index)]));
     }
 
     $foreign = powerOffer($site, ['name' => 'Foreign perk']);
     powerCreatorMerchant($site, fn () => AffiliateOfferCoupon::factory()->forOffer($foreign)->forAffiliateId(powerCreatorId($other))->withCode('FOREIGNPERK')->create());
-    powerCreatorMerchant($site, fn () => AffiliateOfferDeal::factory()->forOffer($foreign)->forAffiliateId(powerCreatorId($other))->percentage(9000)->create());
+    powerCreatorMerchant($site, fn () => AffiliateOfferAgreementFactory::new()->forOffer($foreign)->accepted()->create(['affiliate_id' => powerCreatorId($other), 'rate_base_bp' => 9000]));
 
     $this->actingAs($creator);
     $service = app(AffiliateDashboardService::class);
     expect($service->paginateCoupons(powerCreatorId($creator))->total())->toBe(13)
-        ->and($service->paginateDeals(powerCreatorId($creator))->total())->toBe(13);
+        ->and($service->paginateAgreements(powerCreatorId($creator))->total())->toBe(13);
 
     Livewire::actingAs($creator)->test(AffiliateDashboardPage::class)
         ->assertSee('PERK13')->assertDontSee('PERK01')->assertDontSee('FOREIGNPERK')
         ->call('setPage', 2, 'couponsPage')
         ->assertSee('PERK01')->assertDontSee('PERK13')
         ->assertSee('10.13%')->assertDontSee('10.01%')
-        ->call('setPage', 2, 'dealsPage')
+        ->call('setPage', 2, 'agreementsPage')
         ->assertSee('10.01%')->assertDontSee('10.13%')
         ->assertSee('PERK01')->assertDontSee('FOREIGNPERK')->assertDontSee('90.00%');
 });

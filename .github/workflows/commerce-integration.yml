@@ -43,10 +43,20 @@ jobs:
         with:
           path: rizq
           persist-credentials: false
+          fetch-depth: 0
+      - name: Read pinned Commerce revision
+        id: commerce-revision
+        run: |
+          revision="$(tr -d '[:space:]' < rizq/.github/commerce-revision)"
+          if ! printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "Invalid Commerce revision pin: $revision" >&2
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           repository: AIArmada/commerce
-          ref: 273d816097b8c9ec5ea3154110b22cba5b9062ee
+          ref: ${{ steps.commerce-revision.outputs.revision }}
           path: commerce
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -71,6 +81,9 @@ jobs:
           composer validate --no-check-publish
           composer install --no-interaction --prefer-dist --no-scripts
           composer check-platform-reqs
+      - name: Audit locked dependencies
+        working-directory: rizq
+        run: composer audit --locked --no-interaction
       - name: Initialize application
         working-directory: rizq
         run: |
@@ -82,6 +95,23 @@ jobs:
       - name: Verify fresh schema
         working-directory: rizq
         run: php artisan migrate:fresh --force
+      - name: Verify formatting of changed PHP files
+        working-directory: rizq
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$BASE_SHA"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD^)"
+          fi
+          echo "Formatting gate base: $base"
+          mapfile -t files < <(git diff --name-only --diff-filter=ACMRT "$base" HEAD -- '*.php')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No changed PHP files to format-check."
+            exit 0
+          fi
+          printf '%s\n' "${files[@]}"
+          vendor/bin/pint --test "${files[@]}"
       - name: Run test suite
         working-directory: rizq
-        run: php artisan test
+        run: php artisan test --parallel

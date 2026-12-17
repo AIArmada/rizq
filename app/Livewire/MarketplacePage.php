@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use App\Support\ActionFailure;
 use AIArmada\AffiliateNetwork\Data\OfferDiscoveryFilter;
 use App\Services\AffiliateMarketplaceService;
-use Livewire\Attributes\Url;
+use App\Services\CreatorIdentity;
+use App\Support\ActionFailure;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 final class MarketplacePage extends Component
@@ -118,8 +119,9 @@ final class MarketplacePage extends Component
             ? $this->sort
             : 'featured';
 
-        $minRateBp = $this->minRatePercent !== '' && is_numeric($this->minRatePercent)
-            ? (int) round(((float) $this->minRatePercent) * 100)
+        $minRate = is_numeric($this->minRatePercent) ? (float) $this->minRatePercent : null;
+        $minRateBp = $minRate !== null && is_finite($minRate) && $minRate >= 0
+            ? (int) round(min($minRate, 100.0) * 100)
             : null;
 
         $filter = new OfferDiscoveryFilter(
@@ -169,6 +171,6 @@ final class MarketplacePage extends Component
 
     private function affiliateId(): string
     {
-        return app(\App\Services\CreatorIdentity::class)->current();
+        return app(CreatorIdentity::class)->current();
     }
 }

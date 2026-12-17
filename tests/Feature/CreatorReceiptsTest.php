@@ -9,12 +9,12 @@ use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\ReverseConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\AffiliateDashboardPage;
 use App\Models\User;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMarketplaceService;
 use App\Services\CreatorIdentity;
-use AIArmada\CommerceSupport\Support\OwnerContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -87,6 +87,7 @@ test('dashboard totals display each currency separately', function (): void {
     postLeg(creatorLink($usdOffer, $creator), $creator, 20000, 'USD', 'USD-ORDER', 2000);
 
     $affiliateId = app(CreatorIdentity::class)->for($creator);
+    $this->actingAs($creator);
     $summary = OwnerContext::withOwner($creator, fn (): array => app(AffiliateDashboardService::class)->summary($affiliateId));
 
     expect($summary['commercial_unfulfilled'])->toBe('RM 10.00 · $ 20.00')
@@ -130,6 +131,7 @@ test('reversed orders stop contributing to creator earnings and revenue', functi
     app(ReverseConversionLeg::class)->execute((string) $leg->getKey(), 'Demo refund retry');
 
     $affiliateId = app(CreatorIdentity::class)->for($creator);
+    $this->actingAs($creator);
     $summary = OwnerContext::withOwner($creator, fn (): array => app(AffiliateDashboardService::class)->summary($affiliateId));
 
     expect($summary['earnings'])->toBe('RM 0.00');

@@ -2,8 +2,6 @@
 
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
-use AIArmada\CommerceSupport\Support\OwnerContext;
-use App\Services\CreatorIdentity;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
@@ -11,11 +9,13 @@ use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\MarketplaceOfferPage;
 use App\Livewire\MarketplacePage;
 use App\Models\User;
 use App\Services\AffiliateMarketplaceService;
+use App\Services\CreatorIdentity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -149,7 +149,7 @@ test('gallery renders mirrored and new creative types with embed codes', functio
         ->assertSee('Product shot')
         ->assertSee('Spec sheet')
         ->assertSee('Open document')
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->assertSee('Copy embed code');
 });
 
@@ -162,7 +162,7 @@ test('applying from the offer page unlocks the link studio once approved', funct
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
         ->assertSee('Apply to promote')
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->assertSee('Pending review');
 
     expect(AffiliateOfferApplication::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->where('affiliate_id', app(CreatorIdentity::class)->for($user))->firstOrFail()->status)
@@ -175,10 +175,10 @@ test('approved offer page mints links with a campaign sub id', function (): void
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->assertSee('Campaign sub ID')
         ->set('linkCampaign', 'launch-post')
-        ->call('createOfferLink', (string) $offer->getKey())
+        ->call('createOfferLink')
         ->assertSee('Your new tracked link')
         ->assertSee('/go/')
         ->assertSee('Campaign: launch-post');
@@ -231,10 +231,10 @@ test('link studio bakes utm tags into the tracking link', function (): void {
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->set('utm_source', 'tiktok')
         ->set('utm_medium', 'social')
-        ->call('createOfferLink', (string) $offer->getKey())
+        ->call('createOfferLink')
         ->assertSee('Your new tracked link');
 
     expect(AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->count())->toBe(2);
@@ -305,11 +305,11 @@ test('link studio mints branded links with the chosen handle and label', functio
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->assertSee('/go/saifreviews/', false)
         ->set('linkStyle', 'branded')
         ->set('linkLabel', 'Summer Sale')
-        ->call('createOfferLink', (string) $offer->getKey())
+        ->call('createOfferLink')
         ->assertSee('Your new tracked link');
 
     expect(AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->count())->toBe(2);
@@ -329,9 +329,9 @@ test('branded links fall back to the automatic handle', function (): void {
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->set('linkStyle', 'branded')
-        ->call('createOfferLink', (string) $offer->getKey())
+        ->call('createOfferLink')
         ->assertSee('Your new tracked link');
 
     $link = AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->whereHas('link', fn ($query) => $query->whereNotNull('slug_prefix'))->firstOrFail();
@@ -349,9 +349,9 @@ test('unknown link styles fall back to short links', function (): void {
 
     Livewire::actingAs($user)
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
-        ->call('applyToOffer', (string) $offer->getKey())
+        ->call('applyToOffer')
         ->set('linkStyle', 'evil')
-        ->call('createOfferLink', (string) $offer->getKey())
+        ->call('createOfferLink')
         ->assertSee('Your new tracked link');
 
     $link = AffiliateOfferLink::query()->where('offer_id', $offer->getKey())->firstOrFail();

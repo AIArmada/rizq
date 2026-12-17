@@ -14,5 +14,7 @@ test('console scheduler registers every affiliate network maintenance command', 
         ->and($output)->toContain('affiliate-network:lock-matured')
         ->and($output)->toContain('affiliate-network:archive-expired')
         ->and($output)->toContain('affiliate-network:reconcile')
-        ->and($output)->toContain('affiliate-network:generate-statements');
+        ->and($output)->toContain('affiliate-network:generate-statements')
+        ->and($output)->toContain('affiliate-network:funding-alerts')
+        ->and($output)->toContain('affiliate-network:integration-health');
 });

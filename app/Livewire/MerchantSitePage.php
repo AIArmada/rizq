@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
-use App\Support\ActionFailure;
 use App\Services\AffiliateDashboardService;
 use App\Services\AffiliateMerchantService;
+use App\Support\ActionFailure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -21,7 +22,7 @@ final class MerchantSitePage extends Component
      */
     private const array VERIFICATION_METHODS = ['dns', 'meta_tag', 'file'];
 
-    #[\Livewire\Attributes\Locked]
+    #[Locked]
     public string $siteId = '';
 
     public string $catalog_url = '';
@@ -38,7 +39,7 @@ final class MerchantSitePage extends Component
 
     public string $settlement_spend_cap_minor = '';
 
-    public string $settlement_budget_currency = '';
+    public string $settlement_exposure_limit_minor = '';
 
     public string $offer_name = '';
 
@@ -75,7 +76,9 @@ final class MerchantSitePage extends Component
         $this->settlement_spend_cap_minor = $record->monthly_spend_cap_minor !== null
             ? (string) $record->monthly_spend_cap_minor
             : '';
-        $this->settlement_budget_currency = (string) ($record->budget_currency ?? '');
+        $this->settlement_exposure_limit_minor = $record->exposure_limit_minor !== null
+            ? (string) $record->exposure_limit_minor
+            : '';
         $this->rotatedToken = null;
     }
 
@@ -135,17 +138,32 @@ final class MerchantSitePage extends Component
             $this->validate([
                 'settlement_locking_days' => ['nullable', 'integer', 'min:0', 'max:365'],
                 'settlement_spend_cap_minor' => ['nullable', 'integer', 'min:0'],
-                'settlement_budget_currency' => ['nullable', 'string', 'size:3'],
+                'settlement_exposure_limit_minor' => ['nullable', 'integer', 'min:0'],
             ]);
 
             $merchants->updateSettlementSettings(Auth::user(), $this->siteId, [
                 'default_locking_days' => $this->settlement_locking_days !== '' ? (int) $this->settlement_locking_days : 0,
                 'require_settled_for_payout' => $this->settlement_require_settled,
                 'monthly_spend_cap_minor' => $this->settlement_spend_cap_minor !== '' ? (int) $this->settlement_spend_cap_minor : null,
-                'budget_currency' => $this->settlement_budget_currency !== '' ? $this->settlement_budget_currency : null,
+                'exposure_limit_minor' => $this->settlement_exposure_limit_minor !== '' ? (int) $this->settlement_exposure_limit_minor : null,
             ]);
 
             $this->message = 'Settlement and budget settings saved.';
+            $this->error = null;
+        } catch (\Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
+    public function runHealthCheck(AffiliateMerchantService $merchants): void
+    {
+        $this->rotatedToken = null;
+
+        try {
+            $signal = $merchants->runIntegrationHealth(Auth::user(), $merchants->siteFor(Auth::user(), $this->siteId));
+            $this->message = $signal->status === 'passed'
+                ? 'Integration health check passed. Test events simulate conversions without creating obligations.'
+                : 'Integration health check failed. Review recent failures below, then run the check again.';
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->error = ActionFailure::message($exception);
@@ -217,6 +235,8 @@ final class MerchantSitePage extends Component
             'verificationInstructions' => $instructions,
             'verificationMethods' => self::VERIFICATION_METHODS,
             'statements' => $merchants->statementsForSite($user, $site),
+            'funding' => $merchants->fundingForSite($user, $site),
+            'integrationHealth' => $merchants->integrationHealthForSite($user, $site),
             'money' => app(AffiliateDashboardService::class),
         ])->layout('layouts.app');
     }

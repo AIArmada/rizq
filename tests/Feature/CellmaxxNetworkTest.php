@@ -1,13 +1,13 @@
 <?php
 
 use AIArmada\AffiliateNetwork\Data\OfferSource;
+use AIArmada\AffiliateNetwork\Data\PayoutOperator;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorCommercialSummaryQuery;
-use AIArmada\AffiliateNetwork\Data\PayoutOperator;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\Affiliates\Features\Conversions\Api\BalanceReader;
 use AIArmada\CommerceSupport\Support\OwnerContext;
-use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\CommerceSupport\Support\PublicHttpUrlGuard;
 use App\Models\User;
 use App\Services\AffiliateMarketplaceService;
@@ -27,9 +27,9 @@ test('reference merchant catalog creates a published offer without generating fi
     $this->app->bind(PublicHttpUrlGuard::class, fn () => new PublicHttpUrlGuard(fn () => ['93.184.216.34']));
     Http::preventStrayRequests();
     Http::fake([
-        'https://cellmaxx.test/api/affiliates/programs' => fn () => Http::response(['data' => [['program_id' => 'cellmaxx-program']]]),
-        'https://cellmaxx.test/api/affiliates/programs/cellmaxx-program/catalog' => fn () => Http::response([
+        'https://cellmaxx.test/api/affiliates/programs/cellmaxx-program/catalog*' => fn () => Http::response([
             'version' => 'v2', 'program_id' => 'cellmaxx-program', 'currency' => 'MYR', 'cookie_days' => 30,
+            'complete' => true, 'subjects_complete' => true, 'revision' => 'cellmaxx-catalog-v1', 'subjects_total' => 1,
             'subjects' => [[
                 'subject_type' => 'product', 'subject_key' => 'CELLMAXX-5G-PRO',
                 'title' => 'CellMaxx 5G Signal Booster Pro', 'url' => 'https://cellmaxx.test/products/cellmaxx-5g-pro',
@@ -42,6 +42,11 @@ test('reference merchant catalog creates a published offer without generating fi
                 'tracking_code' => 'HERO', 'metadata' => null,
             ]],
         ]),
+        'https://cellmaxx.test/api/affiliates/programs*' => fn () => Http::response([
+            'data' => [['program_id' => 'cellmaxx-program']],
+            'complete' => true, 'revision' => 'cellmaxx-catalog-v1', 'total' => 1,
+        ]),
+        'https://cellmaxx.test/products/cellmaxx-5g-pro*' => fn () => Http::response('<html>CellMaxx product</html>', 200),
     ]);
 
     $this->seed(CellmaxxNetworkSeeder::class);
@@ -83,6 +88,7 @@ test('a CellMaxx order records one commercial obligation without treating it as 
             'rate_base_bp' => 1500, 'rate_fixed_minor' => null, 'volume_tiers' => null, 'network_fee_bp' => 200,
             'payout_operator' => PayoutOperator::HostManual, 'locking_days' => 0,
         ]);
+
         return [$site, $offer];
     });
     $affiliateId = app(CreatorIdentity::class)->for($creator);

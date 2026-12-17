@@ -32,4 +32,13 @@ test('merchant postback routes are exposed and reject invalid tokens', function 
         'adjustment_reference' => 'A-1',
         'delta_revenue_minor' => 100,
     ], ['Authorization' => 'Bearer wrong'])->assertUnauthorized();
+
+    $this->postJson('/api/affiliate-network/integration/test-events', [
+        'site' => 'nowhere.example',
+        'kind' => 'conversion',
+        'external_reference' => 'TEST-ROUTE-1',
+        'revenue_minor' => 10000,
+        'commission_minor' => 1000,
+        'currency' => 'MYR',
+    ], ['Authorization' => 'Bearer wrong'])->assertUnauthorized();
 });

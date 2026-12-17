@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
-use AIArmada\CommerceSupport\Support\OwnerContext;
+use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\CreativeType;
 use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
@@ -24,22 +24,31 @@ use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOfferCreative;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\EvaluateActivePromotion;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\OfferDiscoveryQuery;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\OfferMetricsQuery;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\AcceptOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\AcceptOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
-use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
-use AIArmada\CommerceSupport\Support\PublicHandle;
-use AIArmada\CommerceSupport\Support\LikeSearch;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RejectOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\AgreementTerms;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Pagination\LengthAwarePaginator;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
+use AIArmada\AffiliateNetwork\Features\Sites\Api\SitesApi;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\LikeSearch;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use AIArmada\CommerceSupport\Support\PublicHandle;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use RuntimeException;
 
 final class AffiliateMarketplaceService
@@ -48,6 +57,8 @@ final class AffiliateMarketplaceService
         private readonly ApplyToOffer $applyToOffer,
         private readonly CreateOfferLink $createOfferLink,
         private readonly AcceptOfferInvitation $acceptOfferInvitation,
+        private readonly AcceptOfferAgreement $acceptOfferAgreement,
+        private readonly RejectOfferAgreement $rejectOfferAgreement,
         private readonly OfferDiscoveryQuery $discovery,
         private readonly OfferMetricsQuery $metrics,
         private readonly EvaluateActivePromotion $promotions,
@@ -190,30 +201,175 @@ final class AffiliateMarketplaceService
             ->where(function ($query) use ($now): void {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
             })
-            ->with('offer')
             ->latest()
+            ->orderBy('id')
+            ->limit(24)
             ->get();
     }
 
-    public function dealForOffer(string $affiliateId, string $offerId): ?AffiliateOfferDeal
+    public function agreementForOffer(string $affiliateId, string $offerId, ?string $invitationToken = null): ?AgreementTerms
     {
-        $this->assertCreatorAccess($affiliateId);
-        $now = CarbonImmutable::now();
+        $this->assertAffiliatePrincipal($affiliateId);
 
-        return AffiliateOfferDeal::query()
+        $offer = $this->accessibleOffer($offerId, $affiliateId, $invitationToken);
+
+        return $this->withOfferOwner($offer, fn (): ?AgreementTerms => $this->enrollment->activeAgreementFor((string) $offer->getKey(), $affiliateId));
+    }
+
+    public function pendingAgreementForOffer(string $affiliateId, string $offerId, ?string $invitationToken = null): ?AffiliateOfferAgreement
+    {
+        $this->assertAffiliatePrincipal($affiliateId);
+
+        $offer = $this->accessibleOffer($offerId, $affiliateId, $invitationToken);
+
+        return AffiliateOfferAgreement::query()
+            ->withoutOwnerScope()
+            ->where('offer_id', $offer->getKey())
+            ->where('affiliate_id', $affiliateId)
+            ->where('status', AgreementStatus::Proposed)
+            ->orderByDesc('version')
+            ->first();
+    }
+
+    public function acceptAgreement(string $affiliateId, string $agreementId, ?string $invitationToken = null, ?string $expectedOfferId = null): AffiliateOfferAgreement
+    {
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId, $expectedOfferId);
+        $offer = $this->accessibleOffer((string) $agreement->offer_id, $affiliateId, $invitationToken);
+
+        return $this->executeAgreementAcceptance($affiliateId, $agreement, $offer);
+    }
+
+    public function rejectAgreement(string $affiliateId, string $agreementId, ?string $invitationToken = null, ?string $expectedOfferId = null): AffiliateOfferAgreement
+    {
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId, $expectedOfferId);
+        $offer = $this->accessibleOffer((string) $agreement->offer_id, $affiliateId, $invitationToken);
+
+        return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->rejectOfferAgreement->execute(
+            (string) $agreement->getKey(),
+            CommercialAgreementAuthorizer::creatorReference($affiliateId),
+        ));
+    }
+
+    /**
+     * Targeted dashboard review of an agreement addressed to this exact
+     * affiliate. Commercial agreement and offer enrollment are separate
+     * native concepts: a merchant may target terms to a creator who has
+     * no invitation, application, or offer access yet. This path
+     * deliberately does not resolve `accessibleOffer()` — it grants no
+     * private/unlisted offer visibility, application, or link creation,
+     * only the counterparty accept/reject of the targeted agreement
+     * under the native authorizer and the site owner's context.
+     */
+    public function acceptTargetedAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement
+    {
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId);
+        $offer = $this->targetedAgreementOffer($agreement);
+
+        return $this->executeAgreementAcceptance($affiliateId, $agreement, $offer);
+    }
+
+    /**
+     * Native acceptance stays the ultimate authority under its
+     * transaction. The pre-flight expiry check and the exact-message
+     * race conversion only turn the native expired rejection into a
+     * safe, specific validation message after principal/target lookup;
+     * every other failure propagates untouched.
+     */
+    private function executeAgreementAcceptance(string $affiliateId, AffiliateOfferAgreement $agreement, AffiliateOffer $offer): AffiliateOfferAgreement
+    {
+        $this->assertAgreementAcceptable($agreement);
+
+        try {
+            return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->acceptOfferAgreement->execute(
+                (string) $agreement->getKey(),
+                CommercialAgreementAuthorizer::creatorReference($affiliateId),
+            ));
+        } catch (InvalidArgumentException $exception) {
+            if ($exception->getMessage() === 'Expired commercial agreements cannot be accepted.') {
+                $fresh = AffiliateOfferAgreement::query()
+                    ->withoutOwnerScope()
+                    ->whereKey($agreement->getKey())
+                    ->first();
+
+                if ($fresh instanceof AffiliateOfferAgreement) {
+                    $this->assertAgreementAcceptable($fresh);
+                }
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function assertAgreementAcceptable(AffiliateOfferAgreement $agreement): void
+    {
+        if (app(AffiliateDashboardService::class)->agreementAcceptanceExpired($agreement)) {
+            throw ValidationException::withMessages(['agreement' => 'These proposed terms have expired and can no longer be accepted.']);
+        }
+    }
+
+    public function rejectTargetedAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement
+    {
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId);
+        $offer = $this->targetedAgreementOffer($agreement);
+
+        return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->rejectOfferAgreement->execute(
+            (string) $agreement->getKey(),
+            CommercialAgreementAuthorizer::creatorReference($affiliateId),
+        ));
+    }
+
+    public function agreementAcceptanceMessage(AffiliateOfferAgreement $agreement): string
+    {
+        if ($agreement->isEffectiveAt(CarbonImmutable::now())) {
+            return 'Agreement accepted. Your agreed terms now apply to this offer.';
+        }
+
+        $startsAt = $agreement->effectiveStart();
+
+        if ($startsAt !== null) {
+            return 'Agreement accepted. Your agreed terms take effect on '.$startsAt->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T').'.';
+        }
+
+        return 'Agreement accepted.';
+    }
+
+    private function targetedAgreementOffer(AffiliateOfferAgreement $agreement): AffiliateOffer
+    {
+        $offer = AffiliateOffer::query()->withoutOwnerScope()->whereKey($agreement->offer_id)->first();
+
+        abort_unless($offer instanceof AffiliateOffer, 404);
+
+        return $offer;
+    }
+
+    private function creatorAgreement(string $affiliateId, string $agreementId, ?string $expectedOfferId = null): AffiliateOfferAgreement
+    {
+        abort_unless($agreementId === mb_strtolower($agreementId) && Str::isUuid($agreementId), 404);
+
+        $this->assertAffiliatePrincipal($affiliateId);
+        $this->assertCreatorAccess($affiliateId);
+
+        $agreement = AffiliateOfferAgreement::query()
             ->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
-            ->where('offer_id', $offerId)
-            ->where('is_active', true)
-            ->where(function ($query) use ($now): void {
-                $query->whereNull('starts_at')->orWhere('starts_at', '<=', $now);
-            })
-            ->where(function ($query) use ($now): void {
-                $query->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
-            })
-            ->with('offer')
-            ->latest()
+            ->whereKey($agreementId)
             ->first();
+
+        abort_unless($agreement instanceof AffiliateOfferAgreement, 404);
+        abort_unless($expectedOfferId === null || (string) $agreement->offer_id === $expectedOfferId, 404);
+
+        return $agreement;
+    }
+
+    private function withOfferOwner(AffiliateOffer $offer, Closure $callback): mixed
+    {
+        $site = app(SitesApi::class)->findByIdUnscoped((string) $offer->site_id);
+
+        abort_unless($site !== null, 404);
+
+        $owner = OwnerContext::fromTypeAndIdOrFail($site->ownerType, $site->ownerId);
+
+        return OwnerContext::withOwner($owner, $callback);
     }
 
     public function findActiveInvitation(string $token, string $affiliateId): ?AffiliateOfferInvitation
@@ -451,6 +607,25 @@ final class AffiliateMarketplaceService
     private function assertCreatorAccess(string $affiliateId): void
     {
         abort_unless(app(AffiliateIdentityResolver::class)->findAccessible($affiliateId) instanceof NetworkAffiliate, 403);
+    }
+
+    private function assertAffiliatePrincipal(string $affiliateId): void
+    {
+        abort_unless($affiliateId === mb_strtolower($affiliateId) && Str::isUuid($affiliateId), 403);
+
+        $user = Auth::user();
+
+        abort_unless($user instanceof User && $user->hasVerifiedEmail(), 403);
+
+        if ($user->is_admin) {
+            return;
+        }
+
+        $affiliate = app(AffiliateIdentityResolver::class)->find($affiliateId);
+
+        abort_unless($affiliate instanceof NetworkAffiliate
+            && $affiliate->ownerType === $user->getMorphClass()
+            && (string) $affiliate->ownerId === (string) $user->getKey(), 403);
     }
 
     public function generateUniqueHandle(string $name): string

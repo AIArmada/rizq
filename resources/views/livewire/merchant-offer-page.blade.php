@@ -187,52 +187,71 @@
     </section>
 
     <section class="mt-10 max-w-3xl">
-        <h2 class="text-lg font-bold">Custom affiliate deals</h2>
-        <p class="mt-1 text-sm text-[#5c7a6c]">Negotiate a bespoke rate or network fee for one creator.</p>
+        <h2 class="text-lg font-bold">Custom affiliate agreements</h2>
+        <p class="mt-1 text-sm text-[#5c7a6c]">Propose bespoke versioned terms for one creator. Nothing changes until the creator accepts, and proposed terms stay inert.</p>
 
         <div class="panel-card mt-4">
             <div class="grid gap-5 sm:grid-cols-2">
-                <div><label class="field-label" for="deal_affiliate_email">Affiliate email</label><input id="deal_affiliate_email" type="email" wire:model.blur="deal_affiliate_email" class="form-input" placeholder="creator@example.com"></div>
-                <div><label class="field-label" for="deal_rate_base_bp">Rate (bp)</label><input id="deal_rate_base_bp" type="number" min="0" wire:model.blur="deal_rate_base_bp" class="form-input"></div>
-                <div><label class="field-label" for="deal_rate_fixed_minor">Fixed (minor)</label><input id="deal_rate_fixed_minor" type="number" min="0" wire:model.blur="deal_rate_fixed_minor" class="form-input"></div>
-                <div><label class="field-label" for="deal_network_fee_bp">Network fee (bp)</label><input id="deal_network_fee_bp" type="number" min="0" max="10000" wire:model.blur="deal_network_fee_bp" class="form-input"></div>
-                <div class="sm:col-span-2"><label class="field-label" for="deal_notes">Notes</label><textarea id="deal_notes" wire:model.blur="deal_notes" rows="2" class="form-input"></textarea></div>
+                <div><label class="field-label" for="agreement_affiliate_email">Affiliate email</label><input id="agreement_affiliate_email" type="email" wire:model.blur="agreement_affiliate_email" class="form-input" placeholder="creator@example.com"></div>
+                @if($offer->managed_program_id === null)
+                    <div><label class="field-label" for="agreement_rate_base_bp">Rate (bp)</label><input id="agreement_rate_base_bp" type="number" min="0" wire:model.blur="agreement_rate_base_bp" class="form-input"></div>
+                    <div><label class="field-label" for="agreement_rate_fixed_minor">Fixed (minor)</label><input id="agreement_rate_fixed_minor" type="number" min="0" wire:model.blur="agreement_rate_fixed_minor" class="form-input"></div>
+                @else
+                    <p class="text-sm text-[#5c7a6c] sm:col-span-2">Managed program offer: commission terms are configured in the affiliate program and cannot be overridden here. You can still propose network fee, settlement, and payment terms.</p>
+                @endif
+                <div><label class="field-label" for="agreement_network_fee_bp">Network fee (bp)</label><input id="agreement_network_fee_bp" type="number" min="0" max="10000" wire:model.blur="agreement_network_fee_bp" class="form-input"></div>
+                <div>
+                    <label class="field-label" for="agreement_settlement_responsibility">Settlement responsibility</label>
+                    <select id="agreement_settlement_responsibility" wire:model.blur="agreement_settlement_responsibility" class="form-input">
+                        <option value="merchant">Merchant pays creator</option>
+                        <option value="network">Network pays creator</option>
+                    </select>
+                </div>
+                <div><label class="field-label" for="agreement_payment_terms_days">Payment terms (days)</label><input id="agreement_payment_terms_days" type="number" min="0" max="365" wire:model.blur="agreement_payment_terms_days" class="form-input"></div>
+                <div><label class="field-label" for="agreement_starts_at">Effective from</label><input id="agreement_starts_at" type="datetime-local" wire:model.blur="agreement_starts_at" class="form-input"></div>
+                <div><label class="field-label" for="agreement_ends_at">Expires at</label><input id="agreement_ends_at" type="datetime-local" wire:model.blur="agreement_ends_at" class="form-input"></div>
+                <div class="sm:col-span-2"><label class="field-label" for="agreement_notes">Notes</label><textarea id="agreement_notes" wire:model.blur="agreement_notes" rows="2" class="form-input"></textarea></div>
             </div>
-            <div class="mt-5"><button wire:click="saveDeal" class="lime-button">Save custom deal <span>→</span></button></div>
+            <div class="mt-5"><button wire:click="proposeAgreement" class="lime-button">Propose agreement terms <span>→</span></button></div>
         </div>
 
         <div class="mt-4 grid gap-3">
-            @forelse($deals as $deal)
-                <article wire:key="deal-{{ $deal->id }}" class="program-card">
+            @forelse($agreements as $agreement)
+                <article wire:key="agreement-{{ $agreement->id }}" class="program-card">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
                             @php
-                                $affiliate = $affiliates[(string) $deal->affiliate_id] ?? null;
+                                $affiliate = $affiliates[(string) $agreement->affiliate_id] ?? null;
+                                $agreementLabel = $agreement->presentation_label ?? $agreement->status->value;
+                                $agreementBadgeClass = in_array($agreementLabel, ['Active agreed terms', 'accepted'], true)
+                                    ? 'bg-[#e5f5c8] text-[#315f43]'
+                                    : (in_array($agreementLabel, ['Awaiting your decision', 'proposed'], true)
+                                        ? 'bg-[#fdf3d7] text-[#8a6d1a]'
+                                        : 'bg-[#f1f5ed] text-[#5c7a6c]');
                             @endphp
                             <h3 class="font-bold">{{ $affiliate?->name ?? 'Affiliate' }}</h3>
                             <p class="mt-1 text-xs text-[#5c7a6c]">{{ $affiliate?->email }}</p>
                         </div>
-                        <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $deal->is_active ? 'bg-[#e5f5c8] text-[#315f43]' : 'bg-[#f1f5ed] text-[#5c7a6c]' }}">{{ $deal->is_active ? 'active' : 'revoked' }}</span>
+                        <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $agreementBadgeClass }}">{{ $agreementLabel }} · v{{ $agreement->version }}</span>
                     </div>
-                    <p class="mt-3 text-xs font-bold text-[#315f43]">
-                        @if($deal->rate_fixed_minor !== null)
-                            {{ $money->money((int) $deal->rate_fixed_minor, $deal->currency ?? 'MYR') }} fixed
-                        @elseif($deal->rate_base_bp !== null)
-                            {{ number_format($deal->rate_base_bp / 100, 2) }}%
-                        @else
-                            Offer rate
+                    <x-agreement-terms :agreement="$agreement" audience="merchant" :managed="$offer->managed_program_id !== null" class="mt-3" />
+                    <div class="mt-4 flex flex-wrap items-center gap-2">
+                        @if($agreement->status->value === 'proposed')
+                            <button wire:click="withdrawAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#8a2a2a]">Withdraw proposal</button>
                         @endif
-                        @if($deal->network_fee_bp !== null) · {{ number_format($deal->network_fee_bp / 100, 2) }}% network fee @endif
-                    </p>
-                    @if($deal->notes)<p class="mt-2 text-sm text-[#5c7a6c]">{{ $deal->notes }}</p>@endif
-                    @if($deal->is_active)
-                        <div class="mt-4"><button wire:click="revokeDeal('{{ $deal->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#8a2a2a]">Revoke deal</button></div>
-                    @endif
+                        @if($agreement->status->value === 'accepted' && ! ($agreement->superseded_in_effect ?? false))
+                            <input type="text" wire:model.blur="agreement_termination_reason" class="form-input max-w-56" placeholder="Termination reason (optional)">
+                            <button wire:click="terminateAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#8a2a2a]">Terminate</button>
+                        @endif
+                        @if(in_array($agreement->status->value, ['accepted', 'superseded', 'terminated'], true))
+                            <button wire:click="renewAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#315f43]">Renew</button>
+                        @endif
+                    </div>
                 </article>
             @empty
-                <div class="panel-card text-sm text-[#5c7a6c]">No custom deals yet.</div>
+                <div class="panel-card text-sm text-[#5c7a6c]">No custom agreements yet.</div>
             @endforelse
-            <div class="col-span-full mt-4">{{ $deals->links() }}</div>
+            <div class="col-span-full mt-4">{{ $agreements->links() }}</div>
         </div>
     </section>
 

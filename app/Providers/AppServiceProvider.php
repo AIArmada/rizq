@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use AIArmada\AffiliateNetwork\Contracts\CommercialAgreementAuthorizer as CommercialAgreementAuthorizerContract;
 use AIArmada\AffiliateNetwork\Events\ApplicationApproved;
 use AIArmada\CommerceSupport\Contracts\OwnerResolverInterface;
-use App\Support\AuthenticatedOwnerResolver;
 use AIArmada\CommerceSupport\Support\PublicHttpUrlGuard;
 use App\Listeners\MintDefaultOfferLink;
 use App\Models\User;
+use App\Services\CommercialAgreementAuthorizer;
+use App\Support\AuthenticatedOwnerResolver;
 use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -34,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->app->bind(CommercialAgreementAuthorizerContract::class, CommercialAgreementAuthorizer::class);
+
         FilamentTimezone::set(config('app.display_timezone'));
 
         // Rizq's source of truth for operators is the is_admin flag. Admins

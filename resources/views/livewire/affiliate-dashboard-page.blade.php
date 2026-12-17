@@ -46,6 +46,9 @@
         <p>Pending: {{ $summary['commercial_pending'] }}</p>
         <p>Awaiting fulfillment: {{ $summary['commercial_unfulfilled'] }}</p>
         <p>Recorded fulfillment (not proof of payment): {{ $summary['commercial_recorded'] }}</p>
+        <p>Verified paid: {{ $summary['verified_paid_earnings'] }}</p>
+        <p>Outstanding: {{ $summary['earnings_outstanding'] }}</p>
+        @if($summary['paid_evidence_unknown'])<p class="text-[11px] font-bold text-[#8a2a2a]">Some payout evidence cannot be attested yet, so verified paid and outstanding amounts may be incomplete.</p>@endif
     </div>
     <div class="mt-7 grid grid-cols-2 divide-x divide-[#e2ebe0] border-t border-[#e2ebe0] pt-5 sm:grid-cols-4"><div class="dashboard-stat"><span class="stat-icon">▣</span><div><strong>{{ $summary['revenue'] }}</strong><span>Attributed revenue</span></div></div><div class="dashboard-stat"><span class="stat-icon">⌁</span><div><strong>{{ number_format($summary['clicks']) }}</strong><span>Clicks</span></div></div><div class="dashboard-stat"><span class="stat-icon">↔</span><div><strong>{{ $summary['conversions'] }}</strong><span>Conversions</span></div></div><div class="dashboard-stat"><span class="stat-icon">%</span><div><strong>{{ $summary['conversion_rate'] }}%</strong><span>Conversion rate</span></div></div></div>
         </div>
@@ -97,23 +100,30 @@
         <div class="mt-4">{{ $coupons->links() }}</div>
     </div>
     <div class="panel-card">
-        <p class="eyebrow">Custom deals</p>
+        <p class="eyebrow">Commercial agreements</p>
         <h2 class="mt-3 font-display text-3xl tracking-[-0.05em]">Your private terms.</h2>
         <div class="mt-5 space-y-3">
-            @forelse($deals as $deal)
-                <div wire:key="deal-{{ $deal->id }}" class="rounded-2xl border border-[#dbe6dc] bg-white p-4">
+            @forelse($agreements as $agreement)
+                <div wire:key="agreement-{{ $agreement->id }}" class="rounded-2xl border border-[#dbe6dc] bg-white p-4">
                     <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $deal->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">Custom rate</p></div>
-                        <span class="rate-pill shrink-0">@if($deal->rate_fixed_minor !== null){{ app(\App\Services\AffiliateDashboardService::class)->money((int) $deal->rate_fixed_minor, $deal->currency ?? 'MYR') }}@elseif($deal->rate_base_bp !== null){{ number_format($deal->rate_base_bp / 100, 2) }}%@else—@endif</span>
+                        <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $agreement->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $agreement->presentation_label }} · v{{ $agreement->version }}</p></div>
                     </div>
-                    @if($deal->network_fee_bp !== null)<p class="mt-3 text-[11px] text-[#5c7a6c]">Your fee: {{ number_format($deal->network_fee_bp / 100, 2) }}%</p>@endif
-                    @if($deal->ends_at)<p class="mt-1 text-[10px] text-[#668575]">Ends {{ $deal->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
+                    <x-agreement-terms :agreement="$agreement" :managed="$agreement->offer?->managed_program_id !== null" class="mt-3" />
+                    @if($agreement->status->value === 'proposed')
+                        <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves your current terms for this offer unchanged.</p>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            @unless(app(\App\Services\AffiliateDashboardService::class)->agreementAcceptanceExpired($agreement))
+                                <button wire:click="acceptAgreement('{{ $agreement->id }}')" class="lime-button">Accept terms <span>→</span></button>
+                            @endunless
+                            <button wire:click="rejectAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-4 py-2.5 text-xs font-bold text-[#8a2a2a]">Decline</button>
+                        </div>
+                    @endif
                 </div>
             @empty
-                <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-6 text-sm text-[#5c7a6c]">No bespoke deals yet. A merchant can offer you a higher rate when your traffic performs.</div>
+                <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-6 text-sm text-[#5c7a6c]">No bespoke agreements yet. A merchant can propose private terms when your traffic performs.</div>
             @endforelse
         </div>
-        <div class="mt-4">{{ $deals->links() }}</div>
+        <div class="mt-4">{{ $agreements->links() }}</div>
     </div>
 </section>
 </div>
