@@ -107,14 +107,9 @@
                 <div wire:key="agreement-{{ $agreement->id }}" class="rounded-2xl border border-[#dbe6dc] bg-white p-4">
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $agreement->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ app(\App\Services\AffiliateDashboardService::class)->agreementStatusLabel($agreement) }} · v{{ $agreement->version }}</p></div>
-                        <span class="rate-pill shrink-0">@if($agreement->rate_fixed_minor !== null){{ app(\App\Services\AffiliateDashboardService::class)->money((int) $agreement->rate_fixed_minor, $agreement->currency ?? 'MYR') }}@elseif($agreement->rate_base_bp !== null){{ number_format($agreement->rate_base_bp / 100, 2) }}%@else—@endif</span>
                     </div>
-                    @if($agreement->network_fee_bp !== null)<p class="mt-3 text-[11px] text-[#5c7a6c]">Your fee: {{ number_format($agreement->network_fee_bp / 100, 2) }}%</p>@endif
-                    @if($agreement->ends_at)<p class="mt-1 text-[10px] text-[#668575]">Ends {{ $agreement->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
+                    <x-agreement-terms :agreement="$agreement" class="mt-3" />
                     @if($agreement->status->value === 'proposed')
-                        <p class="mt-3 text-[11px] font-bold text-[#315f43]">{{ $agreement->settlement_responsibility->value === 'network' ? 'Network pays you' : 'Merchant pays you' }}@if($agreement->payment_terms_days > 0) · {{ $agreement->payment_terms_days }}-day payment terms @endif</p>
-                        @if($agreement->starts_at)<p class="mt-1 text-[11px] text-[#668575]">Effective {{ $agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
-                        @if($agreement->notes)<p class="mt-2 text-sm leading-6 text-[#5c7a6c]">{{ $agreement->notes }}</p>@endif
                         <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves your current terms for this offer unchanged.</p>
                         <div class="mt-3 flex flex-wrap gap-2">
                             <button wire:click="acceptAgreement('{{ $agreement->id }}')" class="lime-button">Accept terms <span>→</span></button>

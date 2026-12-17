@@ -961,6 +961,117 @@ test('acceptance and decline messages reflect effective timing and surviving pri
         ->and($terms->networkFeeBp)->toBe(150);
 });
 
+test('full native agreement terms are visible before acceptance on dashboard marketplace and merchant history', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'full-terms-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['name' => 'Full Terms Offer']);
+    integrityLink($offer, $creator);
+
+    $startsAt = CarbonImmutable::now()->addDay()->startOfDay();
+    $endsAt = $startsAt->addDays(30);
+
+    $this->actingAs($merchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $offer->getKey(), 'full-terms-creator@example.com', [
+        'rate_base_bp' => 1500,
+        'rate_fixed_minor' => 500,
+        'network_fee_bp' => 200,
+        'currency' => 'MYR',
+        'volume_tiers' => [
+            ['min_volume_minor' => 100000, 'rate_bp' => 2000],
+            ['min_volume_minor' => 500000, 'rate_bp' => 2500, 'currency' => 'MYR'],
+        ],
+        'settlement_operator' => 'affiliate-ledger',
+        'settlement_responsibility' => 'network',
+        'payment_terms_days' => 0,
+        'starts_at' => $startsAt->toIso8601String(),
+        'ends_at' => $endsAt->toIso8601String(),
+        'notes' => 'Launch terms',
+    ]);
+
+    expect($agreement->status)->toBe(AgreementStatus::Proposed)
+        ->and($agreement->rate_base_bp)->toBe(1500)
+        ->and($agreement->rate_fixed_minor)->toBe(500)
+        ->and($agreement->volume_tiers)->toHaveCount(2);
+
+    $materialTerms = [
+        'Base rate:', '15.00%', 'Fixed rate:', 'RM 5.00', 'Volume tier:',
+        'RM 1,000.00', '20.00%', 'RM 5,000.00', '25.00%', 'Currency:', 'MYR',
+        'Network fee:', '2.00%', 'Settlement operator:', 'Affiliate ledger',
+        'Network pays you', 'Payment terms:', 'immediate (0 days)',
+        'Effective from:', $startsAt->copy()->setTimezone(config('app.display_timezone'))->format('j M Y'),
+        'Expires:', $endsAt->copy()->setTimezone(config('app.display_timezone'))->format('j M Y'),
+        'Notes:', 'Launch terms',
+    ];
+
+    $this->actingAs($creator)->get('/affiliate')
+        ->assertOk()
+        ->assertSee('Full Terms Offer');
+
+    foreach ($materialTerms as $term) {
+        $this->actingAs($creator)->get('/affiliate')->assertSee($term);
+    }
+
+    Livewire::actingAs($creator)
+        ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee('Private terms proposed for you');
+
+    foreach (['Base rate:', '15.00%', 'Fixed rate:', 'RM 5.00', 'Volume tier:', 'Affiliate ledger', 'Network pays you', 'immediate (0 days)', 'Launch terms'] as $term) {
+        Livewire::actingAs($creator)
+            ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
+            ->assertSee($term);
+    }
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee('Base rate:')
+        ->assertSee('Volume tier:')
+        ->assertSee('Affiliate ledger')
+        ->assertSee('Network settles')
+        ->assertSee('immediate (0 days)');
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Proposed);
+
+    $this->actingAs($creator);
+    Livewire::actingAs($creator)
+        ->test(AffiliateDashboardPage::class)
+        ->call('acceptAgreement', (string) $agreement->getKey())
+        ->assertSee('take effect on');
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Accepted);
+});
+
+test('managed agreement terms explicitly show program-managed rates with no overrides', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'managed-terms-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['name' => 'Managed Terms Offer', 'managed_program_id' => (string) Str::uuid()]);
+    integrityCreatorId($creator);
+
+    $this->actingAs($merchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $offer->getKey(), 'managed-terms-creator@example.com', [
+        'network_fee_bp' => 250,
+        'payment_terms_days' => 7,
+    ]);
+
+    expect($agreement->rate_base_bp)->toBeNull()
+        ->and($agreement->rate_fixed_minor)->toBeNull()
+        ->and($agreement->volume_tiers)->toBeNull();
+
+    $this->actingAs($creator)->get('/affiliate')
+        ->assertOk()
+        ->assertSee('Managed Terms Offer')
+        ->assertSee('managed by the affiliate program')
+        ->assertSee('2.50%')
+        ->assertSee('7 days')
+        ->assertDontSee('inherits the offer rate');
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee('managed by the affiliate program')
+        ->assertDontSee('inherits the offer rate');
+});
+
 test('signed merchant test events are isolated from financial obligations', function (): void {
     $merchant = User::factory()->create();
     $site = integritySite($merchant, [

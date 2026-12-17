@@ -18,7 +18,7 @@
                 <span class="rate-pill">{{ $offer->formattedRate() }}</span>
                 @if($offer->is_featured)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Featured</span>@endif
                 <span class="rounded-full bg-[#e5f5c8] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#315f43]">✓ Verified merchant</span>
-                @if($agreement)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#c7f15c]">Agreed terms · @if($agreement->rateFixedMinor !== null){{ app(\App\Services\AffiliateDashboardService::class)->money((int) $agreement->rateFixedMinor, $agreement->currency ?? 'MYR') }}@elseif($agreement->rateBaseBp !== null){{ number_format($agreement->rateBaseBp / 100, 2) }}%@endif · v{{ $agreement->version }}</span>@endif
+                @if($agreement)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#c7f15c]">Agreed terms · v{{ $agreement->version }}@if($agreement->rateBaseBp !== null) · {{ number_format($agreement->rateBaseBp / 100, 2) }}% base @endif@if($agreement->rateFixedMinor !== null) · {{ $agreement->currency ? app(\App\Services\AffiliateDashboardService::class)->money((int) $agreement->rateFixedMinor, $agreement->currency) : number_format((int) $agreement->rateFixedMinor).' minor' }} fixed @endif@if($agreement->rateBaseBp === null && $agreement->rateFixedMinor === null) · {{ $offer->managed_program_id !== null ? 'managed program rate' : 'inherits offer rate' }} @endif</span>@endif
                 @if($lockingDays > 0)<span class="rounded-full bg-[#f1f5ed] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#527463]">{{ $lockingDays }}-day lock</span>@endif
             </div>
             @if($offer->description)<p class="mt-5 max-w-xl text-sm leading-6 text-[#5e7b6e] sm:text-base">{{ $offer->description }}</p>@endif
@@ -61,22 +61,8 @@
         <section class="mt-5 panel-card">
             <p class="eyebrow">Proposed custom terms</p>
             <h2 class="mt-2 font-display text-2xl leading-none tracking-[-0.05em]">Private terms proposed for you</h2>
-            <p class="mt-3 text-sm font-bold text-[#315f43]">
-                @if($pendingAgreement->rate_fixed_minor !== null)
-                    {{ app(\App\Services\AffiliateDashboardService::class)->money((int) $pendingAgreement->rate_fixed_minor, $pendingAgreement->currency ?? 'MYR') }} fixed
-                @elseif($pendingAgreement->rate_base_bp !== null)
-                    {{ number_format($pendingAgreement->rate_base_bp / 100, 2) }}% commission
-                @else
-                    Standard offer rate
-                @endif
-                @if($pendingAgreement->network_fee_bp !== null) · {{ number_format($pendingAgreement->network_fee_bp / 100, 2) }}% network fee @endif
-                · {{ $pendingAgreement->settlement_responsibility->value === 'network' ? 'Network pays you' : 'Merchant pays you' }}
-                @if($pendingAgreement->payment_terms_days > 0) · {{ $pendingAgreement->payment_terms_days }}-day payment terms @endif
-            </p>
-            @if($pendingAgreement->starts_at)<p class="mt-1 text-[11px] text-[#668575]">Effective {{ $pendingAgreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
-            @if($pendingAgreement->ends_at)<p class="mt-1 text-[11px] text-[#668575]">Expires {{ $pendingAgreement->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
-            @if($pendingAgreement->notes)<p class="mt-2 text-sm leading-6 text-[#5c7a6c]">{{ $pendingAgreement->notes }}</p>@endif
-            <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves the standard offer rate in place.</p>
+            <x-agreement-terms :agreement="$pendingAgreement" :managed="$offer->managed_program_id !== null" class="mt-3" />
+            <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves your current terms for this offer unchanged.</p>
             <div class="mt-4 flex flex-wrap gap-2">
                 <button wire:click="acceptAgreement('{{ $pendingAgreement->id }}')" class="lime-button">Accept these terms <span>→</span></button>
                 <button wire:click="rejectAgreement('{{ $pendingAgreement->id }}')" class="rounded-full border border-[#c7d9c3] px-4 py-2.5 text-xs font-bold text-[#8a2a2a]">Decline</button>

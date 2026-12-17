@@ -166,7 +166,7 @@ final class AffiliateDashboardService
             ->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->whereIn('status', [AgreementStatus::Proposed, AgreementStatus::Accepted])
-            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name'])])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name', 'managed_program_id'])])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'agreementsPage');
     }

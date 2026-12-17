@@ -228,21 +228,7 @@
                         </div>
                         <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $agreement->status->value === 'accepted' ? 'bg-[#e5f5c8] text-[#315f43]' : ($agreement->status->value === 'proposed' ? 'bg-[#fdf3d7] text-[#8a6d1a]' : 'bg-[#f1f5ed] text-[#5c7a6c]') }}">{{ $agreement->status->value }} · v{{ $agreement->version }}</span>
                     </div>
-                    <p class="mt-3 text-xs font-bold text-[#315f43]">
-                        @if($agreement->rate_fixed_minor !== null)
-                            {{ $money->money((int) $agreement->rate_fixed_minor, $agreement->currency ?? 'MYR') }} fixed
-                        @elseif($agreement->rate_base_bp !== null)
-                            {{ number_format($agreement->rate_base_bp / 100, 2) }}%
-                        @else
-                            Offer rate
-                        @endif
-                        @if($agreement->network_fee_bp !== null) · {{ number_format($agreement->network_fee_bp / 100, 2) }}% network fee @endif
-                        · {{ $agreement->settlement_responsibility->value === 'network' ? 'Network settles' : 'Merchant settles' }}
-                        @if($agreement->payment_terms_days > 0) · {{ $agreement->payment_terms_days }}-day payment terms @endif
-                    </p>
-                    @if($agreement->starts_at)<p class="mt-1 text-[11px] text-[#668575]">Effective {{ $agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
-                    @if($agreement->ends_at)<p class="mt-1 text-[11px] text-[#668575]">Expires {{ $agreement->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
-                    @if($agreement->notes)<p class="mt-2 text-sm text-[#5c7a6c]">{{ $agreement->notes }}</p>@endif
+                    <x-agreement-terms :agreement="$agreement" audience="merchant" :managed="$offer->managed_program_id !== null" class="mt-3" />
                     <div class="mt-4 flex flex-wrap items-center gap-2">
                         @if($agreement->status->value === 'proposed')
                             <button wire:click="withdrawAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#8a2a2a]">Withdraw proposal</button>
