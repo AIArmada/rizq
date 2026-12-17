@@ -241,7 +241,7 @@ final class CommercialAgreementAuthorizer implements CommercialAgreementAuthoriz
             return null;
         }
 
-        $affiliate = Affiliate::query()->withoutGlobalScopes()->whereKey($affiliateId)->first();
+        $affiliate = Affiliate::query()->withoutOwnerScope()->whereKey($affiliateId)->first();
 
         if (! $affiliate instanceof Affiliate || ($affiliate->owner_type ?? null) !== (new User)->getMorphClass()) {
             return null;

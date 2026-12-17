@@ -704,6 +704,126 @@ test('merchant health check records native signals without financial effects', f
     }
 });
 
+test('merchant agreement actions reject malformed and non-canonical agreement ids before lookup', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'malformed-merchant@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    integrityLink($offer, $creator);
+
+    $this->actingAs($merchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $offer->getKey(), 'malformed-merchant@example.com', ['network_fee_bp' => 100]);
+    $service = app(AffiliateMerchantService::class);
+
+    foreach (['not-a-uuid', Str::upper((string) $agreement->getKey())] as $malformedId) {
+        foreach ([
+            fn () => $service->withdrawAgreement($merchant, (string) $offer->getKey(), $malformedId),
+            fn () => $service->terminateAgreement($merchant, (string) $offer->getKey(), $malformedId),
+            fn () => $service->renewAgreement($merchant, (string) $offer->getKey(), $malformedId),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Malformed agreement id should be rejected as not found.');
+            } catch (HttpException $exception) {
+                expect($exception->getStatusCode())->toBe(404);
+            }
+        }
+    }
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->call('withdrawAgreement', 'not-a-uuid')
+        ->assertSee('not available')
+        ->call('terminateAgreement', Str::upper((string) $agreement->getKey()))
+        ->assertSee('not available');
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Proposed);
+});
+
+test('principal guards reject malformed affiliate ids before resolver lookup even for admins', function (): void {
+    $admin = User::factory()->create(['is_admin' => true]);
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    $creatorAffiliateId = integrityCreatorId($creator);
+
+    $this->actingAs($admin);
+    $dashboard = app(AffiliateDashboardService::class);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    foreach ([
+        fn () => $dashboard->summary('not-a-uuid'),
+        fn () => $dashboard->clicksTrend(Str::upper($creatorAffiliateId)),
+        fn () => $marketplace->pendingAgreementForOffer('not-a-uuid', (string) $offer->getKey()),
+        fn () => $marketplace->agreementForOffer(Str::upper($creatorAffiliateId), (string) $offer->getKey()),
+    ] as $attempt) {
+        try {
+            $attempt();
+            $this->fail('Malformed affiliate id should be rejected before any resolver lookup.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBe(403);
+        }
+    }
+});
+
+test('dashboard principal cache does not survive an auth principal change on the same instance', function (): void {
+    $creatorA = User::factory()->create();
+    $creatorB = User::factory()->create();
+    $affiliateIdA = integrityCreatorId($creatorA);
+    integrityCreatorId($creatorB);
+
+    $dashboard = app(AffiliateDashboardService::class);
+
+    $this->actingAs($creatorA);
+    expect(OwnerContext::withOwner($creatorA, fn (): array => $dashboard->summary($affiliateIdA))['clicks'])->toBe(0);
+
+    $this->actingAs($creatorB);
+
+    try {
+        OwnerContext::withOwner($creatorB, fn (): array => $dashboard->summary($affiliateIdA));
+        $this->fail('A different session principal must not reuse the cached resolution.');
+    } catch (HttpException $exception) {
+        expect($exception->getStatusCode())->toBe(403);
+    }
+
+    $this->actingAs($creatorA);
+    expect(OwnerContext::withOwner($creatorA, fn (): array => $dashboard->summary($affiliateIdA))['clicks'])->toBe(0);
+});
+
+test('funding and health service paths require the trusted session principal', function (): void {
+    $merchant = User::factory()->create();
+    $otherVerified = User::factory()->create();
+    $site = integritySite($merchant);
+    $service = app(AffiliateMerchantService::class);
+
+    $this->actingAs($merchant);
+
+    foreach ([
+        fn () => $service->fundingForSite($otherVerified, $site),
+        fn () => $service->integrationHealthForSite($otherVerified, $site),
+        fn () => $service->runIntegrationHealth($otherVerified, $site),
+    ] as $attempt) {
+        try {
+            $attempt();
+            $this->fail('A caller-supplied user record must not substitute for the session principal.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBe(403);
+        }
+    }
+
+    expect($service->fundingForSite($merchant, $site)['summaries'])->toBeArray();
+
+    auth()->logout();
+
+    try {
+        $service->fundingForSite($merchant, $site);
+        $this->fail('Unauthenticated funding reads should be forbidden.');
+    } catch (HttpException $exception) {
+        expect($exception->getStatusCode())->toBe(403);
+    }
+});
+
 test('signed merchant test events are isolated from financial obligations', function (): void {
     $merchant = User::factory()->create();
     $site = integritySite($merchant, [

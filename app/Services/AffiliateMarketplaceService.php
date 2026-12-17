@@ -520,6 +520,8 @@ final class AffiliateMarketplaceService
 
     private function assertAffiliatePrincipal(string $affiliateId): void
     {
+        abort_unless($affiliateId === mb_strtolower($affiliateId) && Str::isUuid($affiliateId), 403);
+
         $user = Auth::user();
 
         abort_unless($user instanceof User && $user->hasVerifiedEmail(), 403);

@@ -46,6 +46,8 @@ use Closure;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 /**
  * Merchant self-service portal backend.
@@ -326,6 +328,8 @@ final class AffiliateMerchantService
      */
     public function fundingForSite(User $user, AffiliateSite $site): array
     {
+        $this->assertSessionPrincipal($user);
+
         return $this->asMerchant($user, function () use ($user, $site): array {
             $owned = $this->siteFor($user, (string) $site->getKey());
             $siteKey = (string) $owned->getKey();
@@ -354,6 +358,8 @@ final class AffiliateMerchantService
      */
     public function integrationHealthForSite(User $user, AffiliateSite $site): array
     {
+        $this->assertSessionPrincipal($user);
+
         return $this->asMerchant($user, function () use ($user, $site): array {
             $owned = $this->siteFor($user, (string) $site->getKey());
 
@@ -363,6 +369,8 @@ final class AffiliateMerchantService
 
     public function runIntegrationHealth(User $user, AffiliateSite $site): IntegrationHealthSignal
     {
+        $this->assertSessionPrincipal($user);
+
         return $this->asMerchant($user, function () use ($user, $site): IntegrationHealthSignal {
             $owned = $this->siteFor($user, (string) $site->getKey());
 
@@ -557,6 +565,8 @@ final class AffiliateMerchantService
 
     private function agreementForOffer(AffiliateOffer $offer, string $agreementId): AffiliateOfferAgreement
     {
+        abort_unless($agreementId === mb_strtolower($agreementId) && Str::isUuid($agreementId), 404);
+
         $agreement = AffiliateOfferAgreement::query()
             ->where('offer_id', $offer->getKey())
             ->whereKey($agreementId)
@@ -673,5 +683,22 @@ final class AffiliateMerchantService
         abort_unless($user->hasVerifiedEmail(), 403);
 
         return OwnerContext::withOwner($user, $callback);
+    }
+
+    /**
+     * Funding and integration-health reads/writes act on the signed-in
+     * merchant's own evidence, so the supplied user must be the trusted
+     * session principal itself — never a caller-fetched user record.
+     * Every production callsite passes `Auth::user()` (MerchantSitePage);
+     * there is no unsessioned internal callsite for these paths.
+     */
+    private function assertSessionPrincipal(User $user): void
+    {
+        $authUser = Auth::user();
+
+        abort_unless($authUser instanceof User
+            && $authUser->hasVerifiedEmail()
+            && (string) $authUser->getKey() === (string) $user->getKey()
+            && $authUser->getMorphClass() === $user->getMorphClass(), 403);
     }
 }

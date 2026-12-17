@@ -30,17 +30,24 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 final class AffiliateDashboardService
 {
     /**
-     * Principal resolutions cached for this service instance (one request
-     * in production) so repeated guarded reads on a page resolve the
-     * affiliate owner once instead of per call.
+     * Principal resolutions cached for this service instance only, so
+     * repeated guarded reads on a page resolve the affiliate owner once
+     * instead of per call. The cache is flushed whenever the
+     * authenticated principal changes (including through an admin
+     * interlude) and instances are resolved transiently per Livewire
+     * HTTP request in production; an instance must never be retained
+     * across sessions or long-lived worker jobs.
      *
      * @var array<string, true>
      */
     private array $verifiedPrincipals = [];
+
+    private ?string $verifiedPrincipalUserKey = null;
 
     public function __construct(
         private readonly ConfigureCreatorPostback $configureCreatorPostback,
@@ -291,15 +298,27 @@ final class AffiliateDashboardService
 
     private function assertAffiliatePrincipal(string $affiliateId): void
     {
+        abort_unless($affiliateId === mb_strtolower($affiliateId) && Str::isUuid($affiliateId), 403);
+
         $user = Auth::user();
 
         abort_unless($user instanceof User && $user->hasVerifiedEmail(), 403);
 
         if ($user->is_admin) {
+            $this->verifiedPrincipals = [];
+            $this->verifiedPrincipalUserKey = null;
+
             return;
         }
 
-        $principalKey = (string) $user->getKey().'|'.$affiliateId;
+        $userKey = (string) $user->getKey();
+
+        if ($this->verifiedPrincipalUserKey !== $userKey) {
+            $this->verifiedPrincipals = [];
+            $this->verifiedPrincipalUserKey = $userKey;
+        }
+
+        $principalKey = $userKey.'|'.$affiliateId;
 
         if (isset($this->verifiedPrincipals[$principalKey])) {
             return;
