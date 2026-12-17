@@ -1,0 +1,595 @@
+<?php
+
+declare(strict_types=1);
+
+use AIArmada\AffiliateNetwork\Contracts\CommercialAgreementAuthorizer as CommercialAgreementAuthorizerContract;
+use AIArmada\AffiliateNetwork\Data\AgreementStatus;
+use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
+use AIArmada\AffiliateNetwork\Data\PayoutOperator;
+use AIArmada\AffiliateNetwork\Exceptions\CapExceededException;
+use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
+use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\AcceptOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ApplyToOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\ProposeOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\TerminateOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\RecordCreatorPayment;
+use AIArmada\AffiliateNetwork\Features\Ledger\Actions\RecordMerchantFundingDeposit;
+use AIArmada\AffiliateNetwork\Features\Ledger\Models\IntegrationHealthSignal;
+use AIArmada\AffiliateNetwork\Features\Ledger\Models\MerchantFundingReservation;
+use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
+use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\CommerceSupport\Support\OwnerContext;
+use App\Livewire\MarketplaceOfferPage;
+use App\Livewire\MerchantOfferPage;
+use App\Livewire\MerchantSitePage;
+use App\Models\User;
+use App\Services\AffiliateDashboardService;
+use App\Services\AffiliateMarketplaceService;
+use App\Services\AffiliateMerchantService;
+use App\Services\CommercialAgreementAuthorizer;
+use App\Services\CreatorIdentity;
+use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+uses(TestCase::class, RefreshDatabase::class);
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function integritySite(User $owner, array $attributes = []): AffiliateSite
+{
+    return OwnerContext::withOwner($owner, fn (): AffiliateSite => AffiliateSite::factory()->verified()->create(array_merge([
+        'owner_type' => $owner->getMorphClass(),
+        'owner_id' => $owner->getKey(),
+    ], $attributes)));
+}
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function integrityOffer(AffiliateSite $site, array $attributes = []): AffiliateOffer
+{
+    $owner = OwnerContext::fromTypeAndIdOrFail($site->owner_type, $site->owner_id);
+
+    return OwnerContext::withOwner($owner, fn (): AffiliateOffer => AffiliateOffer::factory()->published()->forSite($site)->create(array_merge([
+        'payout_operator' => PayoutOperator::HostManual,
+        'requires_approval' => false,
+        'currency' => 'MYR',
+        'rate_base_bp' => 1000,
+        'rate_fixed_minor' => null,
+        'volume_tiers' => null,
+        'network_fee_bp' => 0,
+        'locking_days' => 0,
+    ], $attributes)));
+}
+
+function integrityCreatorId(User $creator): string
+{
+    return app(CreatorIdentity::class)->for($creator);
+}
+
+function integrityLink(AffiliateOffer $offer, User $creator): AffiliateOfferLink
+{
+    $affiliateId = integrityCreatorId($creator);
+
+    return OwnerContext::withOwner($creator, function () use ($offer, $affiliateId): AffiliateOfferLink {
+        app(ApplyToOffer::class)->execute((string) $offer->getKey(), $affiliateId, 'Integrity access.');
+
+        return app(CreateOfferLink::class)->execute((string) $offer->getKey(), $affiliateId);
+    });
+}
+
+function integrityLeg(AffiliateOfferLink $link, User $creator, int $commissionMinor, string $reference): NetworkConversionLeg
+{
+    return OwnerContext::withOwner($creator, fn (): NetworkConversionLeg => app(PostConversionLeg::class)->execute(
+        offerId: (string) $link->offer_id,
+        affiliateId: (string) $link->affiliate_id,
+        revenueMinor: 100000,
+        currency: 'MYR',
+        externalReference: $reference,
+        linkId: (string) $link->getKey(),
+        siteId: (string) $link->site_id,
+        externalCommission: new ExternalCommissionOutcome((string) $link->site_id, $reference, 'purchase', $commissionMinor, 'MYR', 'integrity-'.$reference),
+    ));
+}
+
+test('the container binds the Rizq principal-bound agreement authorizer', function (): void {
+    expect(app(CommercialAgreementAuthorizerContract::class))->toBeInstanceOf(CommercialAgreementAuthorizer::class);
+});
+
+test('merchant proposal takes effect only after creator acceptance and snapshots onto the conversion', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'agreement-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    $link = integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+
+    $this->actingAs($merchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $offer->getKey(), 'agreement-creator@example.com', [
+        'rate_base_bp' => 1500,
+        'network_fee_bp' => 200,
+        'payment_terms_days' => 14,
+    ]);
+
+    expect($agreement->status)->toBe(AgreementStatus::Proposed)
+        ->and($agreement->version)->toBe(1);
+
+    $this->actingAs($creator);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    expect($marketplace->agreementForOffer($creatorAffiliateId, (string) $offer->getKey()))->toBeNull()
+        ->and($marketplace->pendingAgreementForOffer($creatorAffiliateId, (string) $offer->getKey())?->getKey())->toBe($agreement->getKey());
+
+    $accepted = $marketplace->acceptAgreement($creatorAffiliateId, (string) $agreement->getKey());
+
+    expect($accepted->status)->toBe(AgreementStatus::Accepted)
+        ->and($accepted->accepted_by)->toBe('creator:'.$creatorAffiliateId);
+
+    $terms = $marketplace->agreementForOffer($creatorAffiliateId, (string) $offer->getKey());
+
+    expect($terms)->not->toBeNull()
+        ->and($terms->agreementId)->toBe((string) $agreement->getKey())
+        ->and($terms->rateBaseBp)->toBe(1500)
+        ->and($terms->networkFeeBp)->toBe(200)
+        ->and($terms->paymentTermsDays)->toBe(14);
+
+    $leg = integrityLeg($link, $creator, 10000, 'AGREEMENT-SNAPSHOT-1');
+
+    expect($leg->agreement_id)->toBe((string) $agreement->getKey())
+        ->and($leg->agreement_version)->toBe(1)
+        ->and((int) $leg->fee_minor)->toBe(200)
+        ->and((int) $leg->payout_minor)->toBe(9800);
+
+    $reservation = MerchantFundingReservation::query()->withoutOwnerScope()->where('leg_id', $leg->getKey())->first();
+
+    expect($reservation)->not->toBeNull()
+        ->and((int) $reservation->amount_minor)->toBe(10000)
+        ->and($reservation->status)->toBe('reserved');
+});
+
+test('creator can decline a proposal leaving standard terms inert', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'declining-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+
+    $this->actingAs($merchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $offer->getKey(), 'declining-creator@example.com', [
+        'network_fee_bp' => 300,
+    ]);
+
+    $this->actingAs($creator);
+    $rejected = app(AffiliateMarketplaceService::class)->rejectAgreement($creatorAffiliateId, (string) $agreement->getKey());
+
+    expect($rejected->status)->toBe(AgreementStatus::Rejected)
+        ->and($rejected->rejected_by)->toBe('creator:'.$creatorAffiliateId)
+        ->and(app(AffiliateMarketplaceService::class)->agreementForOffer($creatorAffiliateId, (string) $offer->getKey()))->toBeNull()
+        ->and(app(AffiliateMarketplaceService::class)->pendingAgreementForOffer($creatorAffiliateId, (string) $offer->getKey()))->toBeNull();
+});
+
+test('merchant can withdraw a proposal and terminate and renew accepted terms', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'lifecycle-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+
+    $this->actingAs($merchant);
+    $withdrawn = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'lifecycle-creator@example.com', ['network_fee_bp' => 100]);
+    $merchants->withdrawAgreement($merchant, (string) $offer->getKey(), (string) $withdrawn->getKey());
+
+    expect($withdrawn->fresh()->status)->toBe(AgreementStatus::Rejected);
+
+    $accepted = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'lifecycle-creator@example.com', ['network_fee_bp' => 150]);
+
+    $this->actingAs($creator);
+    app(AffiliateMarketplaceService::class)->acceptAgreement($creatorAffiliateId, (string) $accepted->getKey());
+
+    $this->actingAs($merchant);
+    $merchants->terminateAgreement($merchant, (string) $offer->getKey(), (string) $accepted->getKey(), 'Campaign ended.');
+
+    expect($accepted->fresh()->status)->toBe(AgreementStatus::Terminated)
+        ->and($accepted->fresh()->termination_reason)->toBe('Campaign ended.');
+
+    $renewed = $merchants->renewAgreement($merchant, (string) $offer->getKey(), (string) $accepted->getKey());
+
+    expect($renewed->status)->toBe(AgreementStatus::Proposed)
+        ->and($renewed->version)->toBe(3)
+        ->and($renewed->renewed_from_id)->toBe((string) $accepted->getKey());
+
+    $this->actingAs($creator);
+    app(AffiliateMarketplaceService::class)->acceptAgreement($creatorAffiliateId, (string) $renewed->getKey());
+
+    expect($renewed->fresh()->status)->toBe(AgreementStatus::Accepted)
+        ->and($accepted->fresh()->status)->toBe(AgreementStatus::Terminated);
+});
+
+test('managed program proposals reject commission overrides but accept fee terms', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'managed-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['managed_program_id' => (string) Str::uuid()]);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+
+    $this->actingAs($merchant);
+
+    expect(fn () => $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'managed-creator@example.com', ['rate_base_bp' => 9000]))
+        ->toThrow(ValidationException::class);
+    expect(fn () => $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'managed-creator@example.com', ['currency' => 'USD']))
+        ->toThrow(ValidationException::class);
+    expect(AffiliateOfferAgreement::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->count())->toBe(0);
+
+    $agreement = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'managed-creator@example.com', [
+        'network_fee_bp' => 250,
+        'payment_terms_days' => 7,
+    ]);
+
+    expect($agreement->status)->toBe(AgreementStatus::Proposed)
+        ->and($agreement->rate_base_bp)->toBeNull();
+
+    $this->actingAs($creator);
+    app(AffiliateMarketplaceService::class)->acceptAgreement($creatorAffiliateId, (string) $agreement->getKey());
+
+    $terms = app(AffiliateMarketplaceService::class)->agreementForOffer($creatorAffiliateId, (string) $offer->getKey());
+
+    expect($terms)->not->toBeNull()
+        ->and($terms->rateBaseBp)->toBeNull()
+        ->and($terms->networkFeeBp)->toBe(250);
+});
+
+test('foreign creator and merchant identifiers cannot act on agreements or read another creator terms', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'owner-creator@example.com']);
+    $intruderCreator = User::factory()->create();
+    $intruderMerchant = User::factory()->create();
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $intruderAffiliateId = integrityCreatorId($intruderCreator);
+
+    $this->actingAs($merchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $offer->getKey(), 'owner-creator@example.com', ['network_fee_bp' => 100]);
+
+    $this->actingAs($intruderCreator);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    foreach ([
+        fn () => $marketplace->acceptAgreement($intruderAffiliateId, (string) $agreement->getKey()),
+        fn () => $marketplace->rejectAgreement($intruderAffiliateId, (string) $agreement->getKey()),
+        fn () => $marketplace->agreementForOffer($creatorAffiliateId, (string) $offer->getKey()),
+        fn () => $marketplace->pendingAgreementForOffer($creatorAffiliateId, (string) $offer->getKey()),
+        fn () => app(AffiliateDashboardService::class)->summary($creatorAffiliateId),
+        fn () => app(AffiliateDashboardService::class)->paginateAgreements($creatorAffiliateId),
+    ] as $attempt) {
+        try {
+            $attempt();
+            $this->fail('Foreign creator access should be forbidden.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBeIn([403, 404]);
+        }
+    }
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Proposed);
+
+    $this->actingAs($intruderMerchant);
+    $merchants = app(AffiliateMerchantService::class);
+
+    foreach ([
+        fn () => $merchants->proposeAgreement($intruderMerchant, (string) $offer->getKey(), 'owner-creator@example.com', ['network_fee_bp' => 900]),
+        fn () => $merchants->withdrawAgreement($intruderMerchant, (string) $offer->getKey(), (string) $agreement->getKey()),
+        fn () => $merchants->terminateAgreement($intruderMerchant, (string) $offer->getKey(), (string) $agreement->getKey()),
+        fn () => $merchants->renewAgreement($intruderMerchant, (string) $offer->getKey(), (string) $agreement->getKey()),
+    ] as $attempt) {
+        try {
+            $attempt();
+            $this->fail('Foreign merchant access should be forbidden.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBe(404);
+        }
+    }
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Proposed)
+        ->and(AffiliateOfferAgreement::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->count())->toBe(1);
+});
+
+test('forged actor references fail closed at the authorizer boundary', function (): void {
+    $merchant = User::factory()->create();
+    $otherMerchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $propose = app(ProposeOfferAgreement::class);
+
+    $this->actingAs($merchant);
+
+    expect(fn () => OwnerContext::withOwner($merchant, fn () => $propose->execute((string) $offer->getKey(), $creatorAffiliateId, ['network_fee_bp' => 100], null, 'merchant:'.(string) $otherMerchant->getKey())))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => OwnerContext::withOwner($merchant, fn () => $propose->execute((string) $offer->getKey(), $creatorAffiliateId, ['network_fee_bp' => 100], null, 'admin:'.(string) $merchant->getKey())))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => OwnerContext::withOwner($merchant, fn () => $propose->execute((string) $offer->getKey(), $creatorAffiliateId, ['network_fee_bp' => 100], null, 'merchant:'.Str::upper((string) $merchant->getKey()))))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => OwnerContext::withOwner($merchant, fn () => $propose->execute((string) $offer->getKey(), $creatorAffiliateId, ['network_fee_bp' => 100], null, 'merchant:not-a-uuid')))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => OwnerContext::withOwner($merchant, fn () => $propose->execute((string) $offer->getKey(), $creatorAffiliateId, ['network_fee_bp' => 100], null, 'creator:'.$creatorAffiliateId)))
+        ->toThrow(AuthorizationException::class);
+
+    $unverified = User::factory()->create(['email_verified_at' => null]);
+    $this->actingAs($unverified);
+
+    expect(fn () => $propose->execute((string) $offer->getKey(), $creatorAffiliateId, ['network_fee_bp' => 100], null, 'merchant:'.(string) $unverified->getKey()))
+        ->toThrow(AuthorizationException::class);
+});
+
+test('unauthenticated agreement proposals fail closed', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+
+    expect(fn () => app(ProposeOfferAgreement::class)->execute((string) $offer->getKey(), integrityCreatorId($creator), ['network_fee_bp' => 100], null, 'merchant:'.(string) $merchant->getKey()))
+        ->toThrow(AuthorizationException::class);
+});
+
+test('cross-role self acceptance and creator termination are denied', function (): void {
+    $adminMerchant = User::factory()->create(['is_admin' => true, 'email' => 'admin-merchant@example.com']);
+    $creator = User::factory()->create(['email' => 'counterparty-creator@example.com']);
+    $site = integritySite($adminMerchant);
+    $offer = integrityOffer($site);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+
+    $this->actingAs($adminMerchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($adminMerchant, (string) $offer->getKey(), 'counterparty-creator@example.com', ['network_fee_bp' => 100]);
+
+    expect(fn () => OwnerContext::withOwner($adminMerchant, fn () => app(AcceptOfferAgreement::class)->execute((string) $agreement->getKey(), 'admin:'.(string) $adminMerchant->getKey())))
+        ->toThrow(AuthorizationException::class);
+
+    $this->actingAs($creator);
+    app(AffiliateMarketplaceService::class)->acceptAgreement($creatorAffiliateId, (string) $agreement->getKey());
+
+    expect(fn () => OwnerContext::withOwner($adminMerchant, fn () => app(TerminateOfferAgreement::class)->execute((string) $agreement->getKey(), 'creator attempt', 'creator:'.$creatorAffiliateId)))
+        ->toThrow(AuthorizationException::class);
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Accepted);
+});
+
+test('creator cannot accept terms proposed by their own principal reference', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    $creatorAffiliateId = integrityCreatorId($creator);
+
+    $agreement = OwnerContext::withOwner($merchant, fn (): AffiliateOfferAgreement => AffiliateOfferAgreement::factory()
+        ->forOffer($offer)
+        ->create([
+            'affiliate_id' => $creatorAffiliateId,
+            'proposed_by' => 'creator:'.$creatorAffiliateId,
+            'status' => AgreementStatus::Proposed,
+        ]));
+
+    $this->actingAs($creator);
+
+    expect(fn () => app(AffiliateMarketplaceService::class)->acceptAgreement($creatorAffiliateId, (string) $agreement->getKey()))
+        ->toThrow(AuthorizationException::class);
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Proposed);
+});
+
+test('offer page stays bound to the locked offer and only the counterparty creator can accept', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'page-creator@example.com']);
+    $otherCreator = User::factory()->create(['email' => 'page-other@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['name' => 'Locked integrity offer']);
+    $foreignOffer = integrityOffer($site, ['name' => 'Foreign integrity offer']);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+
+    $this->actingAs($merchant);
+    $agreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $offer->getKey(), 'page-creator@example.com', ['network_fee_bp' => 100]);
+    $foreignAgreement = app(AffiliateMerchantService::class)->proposeAgreement($merchant, (string) $foreignOffer->getKey(), 'page-other@example.com', ['network_fee_bp' => 100]);
+
+    $this->actingAs($creator);
+    $component = Livewire::actingAs($creator)
+        ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee('Private terms proposed for you')
+        ->call('acceptAgreement', (string) $foreignAgreement->getKey())
+        ->assertSee('not available');
+
+    expect($foreignAgreement->fresh()->status)->toBe(AgreementStatus::Proposed)
+        ->and($agreement->fresh()->status)->toBe(AgreementStatus::Proposed);
+
+    $component->call('acceptAgreement', (string) $agreement->getKey())
+        ->assertSee('Agreement accepted');
+
+    expect($agreement->fresh()->status)->toBe(AgreementStatus::Accepted);
+
+    $this->actingAs($otherCreator);
+    Livewire::actingAs($otherCreator)
+        ->test(MarketplaceOfferPage::class, ['offer' => (string) $foreignOffer->getKey()])
+        ->call('applyToOffer', (string) $offer->getKey());
+
+    expect(AffiliateOfferApplication::query()->withoutOwnerScope()->where('offer_id', $foreignOffer->getKey())->where('affiliate_id', integrityCreatorId($otherCreator))->exists())->toBeTrue()
+        ->and(AffiliateOfferApplication::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->where('affiliate_id', integrityCreatorId($otherCreator))->exists())->toBeFalse();
+});
+
+test('merchant page rejects forged managed commission overrides visibly', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'managed-page@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['managed_program_id' => (string) Str::uuid()]);
+    integrityCreatorId($creator);
+    $this->actingAs($merchant);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee('Managed program offer')
+        ->set('agreement_affiliate_email', 'managed-page@example.com')
+        ->set('agreement_rate_base_bp', '9000')
+        ->call('proposeAgreement')
+        ->assertSee('Managed commission terms');
+
+    expect(AffiliateOfferAgreement::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->count())->toBe(0);
+});
+
+test('funding reservations gate conversions, roll back on failure, and stay single on replay', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = integritySite($merchant, ['prepaid_balance_minor' => 100, 'budget_currency' => 'MYR']);
+    $offer = integrityOffer($site);
+    $link = integrityLink($offer, $creator);
+
+    expect(fn () => integrityLeg($link, $creator, 10000, 'FUNDING-SHORT-1'))->toThrow(CapExceededException::class);
+
+    expect(NetworkConversionLeg::query()->withoutGlobalScopes()->where('external_reference', 'FUNDING-SHORT-1')->exists())->toBeFalse()
+        ->and(MerchantFundingReservation::query()->withoutOwnerScope()->where('site_id', $site->getKey())->count())->toBe(0)
+        ->and((int) $site->fresh()->prepaid_balance_minor)->toBe(100);
+
+    $exposureSite = integritySite($merchant, ['exposure_limit_minor' => 500]);
+    $exposureOffer = integrityOffer($exposureSite);
+    $exposureLink = integrityLink($exposureOffer, $creator);
+
+    expect(fn () => integrityLeg($exposureLink, $creator, 10000, 'FUNDING-EXPOSURE-1'))->toThrow(CapExceededException::class);
+
+    expect(NetworkConversionLeg::query()->withoutGlobalScopes()->where('external_reference', 'FUNDING-EXPOSURE-1')->exists())->toBeFalse()
+        ->and(MerchantFundingReservation::query()->withoutOwnerScope()->where('site_id', $exposureSite->getKey())->count())->toBe(0);
+
+    $fundedSite = integritySite($merchant);
+    $fundedOffer = integrityOffer($fundedSite);
+    $fundedLink = integrityLink($fundedOffer, $creator);
+
+    $leg = integrityLeg($fundedLink, $creator, 10000, 'FUNDING-OK-1');
+    $replayed = integrityLeg($fundedLink, $creator, 10000, 'FUNDING-OK-1');
+
+    expect($replayed->getKey())->toBe($leg->getKey())
+        ->and(MerchantFundingReservation::query()->withoutOwnerScope()->where('leg_id', $leg->getKey())->count())->toBe(1)
+        ->and(NetworkConversionLeg::query()->withoutGlobalScopes()->where('external_reference', 'FUNDING-OK-1')->count())->toBe(1);
+});
+
+test('creator earnings evidence comes from the native statement and payments stay fail-closed without a verifier', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create();
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    $link = integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $leg = integrityLeg($link, $creator, 10000, 'EVIDENCE-1');
+
+    $this->actingAs($creator);
+    $dashboard = app(AffiliateDashboardService::class);
+    $statement = $dashboard->earningsStatement(
+        $creatorAffiliateId,
+        'MYR',
+        CarbonImmutable::now()->subDay()->startOfDay(),
+        CarbonImmutable::now()->addDay()->startOfDay(),
+    );
+
+    expect($statement->earnedMinor)->toBe(10000)
+        ->and($statement->verifiedPaidInPeriodMinor)->toBe(0)
+        ->and($statement->closingOutstandingMinor)->toBe(10000)
+        ->and($statement->obligations)->toHaveCount(1);
+
+    $summary = $dashboard->summary($creatorAffiliateId);
+
+    expect($summary['verified_paid_earnings'])->toBe('RM 0.00')
+        ->and($summary['earnings_outstanding'])->toBe('RM 100.00')
+        ->and($summary['paid_evidence_unknown'])->toBeFalse();
+
+    $this->actingAs($merchant);
+
+    expect(fn () => OwnerContext::withOwner($merchant, fn () => app(RecordCreatorPayment::class)->execute((string) $leg->getKey(), 'MANUAL-REFERENCE')))
+        ->toThrow(InvalidArgumentException::class);
+    expect(fn () => OwnerContext::withOwner($merchant, fn () => app(RecordMerchantFundingDeposit::class)->execute((string) $site->getKey(), 'MANUAL-DEPOSIT')))
+        ->toThrow(InvalidArgumentException::class);
+});
+
+test('merchant health check records native signals without financial effects', function (): void {
+    $merchant = User::factory()->create();
+    $site = integritySite($merchant);
+    $this->actingAs($merchant);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
+        ->assertSee('Integration health')
+        ->assertSee('Never run')
+        ->call('runHealthCheck')
+        ->assertSee('Integration health check passed');
+
+    $health = app(AffiliateMerchantService::class)->integrationHealthForSite($merchant, $site);
+
+    expect($health['last_check_status'])->toBe('passed')
+        ->and($health['last_test_event_at'])->not->toBeNull()
+        ->and(NetworkConversionLeg::query()->withoutGlobalScopes()->count())->toBe(0)
+        ->and(IntegrationHealthSignal::query()->withoutOwnerScope()->where('site_id', $site->getKey())->count())->toBeGreaterThan(0);
+
+    $intruder = User::factory()->create();
+    $this->actingAs($intruder);
+
+    foreach ([
+        fn () => app(AffiliateMerchantService::class)->fundingForSite($intruder, $site),
+        fn () => app(AffiliateMerchantService::class)->integrationHealthForSite($intruder, $site),
+        fn () => app(AffiliateMerchantService::class)->runIntegrationHealth($intruder, $site),
+    ] as $attempt) {
+        try {
+            $attempt();
+            $this->fail('Foreign merchant health access should be forbidden.');
+        } catch (HttpException $exception) {
+            expect($exception->getStatusCode())->toBe(404);
+        }
+    }
+});
+
+test('signed merchant test events are isolated from financial obligations', function (): void {
+    $merchant = User::factory()->create();
+    $site = integritySite($merchant, [
+        'domain' => 'integrity-events.example',
+        'catalog_token_encrypted' => encrypt('integrity-token'),
+    ]);
+
+    $payload = [
+        'site' => 'integrity-events.example',
+        'kind' => 'conversion',
+        'external_reference' => 'INTEGRITY-TEST-1',
+        'revenue_minor' => 10000,
+        'commission_minor' => 1000,
+        'currency' => 'MYR',
+    ];
+
+    $this->postJson('/api/affiliate-network/integration/test-events', $payload, ['Authorization' => 'Bearer wrong'])
+        ->assertUnauthorized();
+
+    $this->postJson('/api/affiliate-network/integration/test-events', $payload, ['Authorization' => 'Bearer integrity-token'])
+        ->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonPath('test', true)
+        ->assertJsonPath('no_financial_effect', true)
+        ->assertJsonPath('duplicate', false);
+
+    $this->postJson('/api/affiliate-network/integration/test-events', $payload, ['Authorization' => 'Bearer integrity-token'])
+        ->assertOk()
+        ->assertJsonPath('duplicate', true);
+
+    expect(NetworkConversionLeg::query()->withoutGlobalScopes()->count())->toBe(0)
+        ->and(IntegrationHealthSignal::query()->withoutOwnerScope()->where('site_id', $site->getKey())->count())->toBe(1);
+});

@@ -81,15 +81,25 @@ final class MerchantOfferPage extends Component
 
     public string $invite_expires_days = '';
 
-    public string $deal_affiliate_email = '';
+    public string $agreement_affiliate_email = '';
 
-    public string $deal_rate_base_bp = '';
+    public string $agreement_rate_base_bp = '';
 
-    public string $deal_rate_fixed_minor = '';
+    public string $agreement_rate_fixed_minor = '';
 
-    public string $deal_network_fee_bp = '';
+    public string $agreement_network_fee_bp = '';
 
-    public string $deal_notes = '';
+    public string $agreement_settlement_responsibility = 'merchant';
+
+    public string $agreement_payment_terms_days = '';
+
+    public string $agreement_starts_at = '';
+
+    public string $agreement_ends_at = '';
+
+    public string $agreement_notes = '';
+
+    public string $agreement_termination_reason = '';
 
     public string $coupon_affiliate_email = '';
 
@@ -306,38 +316,77 @@ final class MerchantOfferPage extends Component
         }
     }
 
-    public function saveDeal(AffiliateMerchantService $merchants): void
+    public function proposeAgreement(AffiliateMerchantService $merchants): void
     {
         $this->validate([
-            'deal_affiliate_email' => ['required', 'email', 'max:255'],
-            'deal_rate_base_bp' => ['nullable', 'integer', 'min:0'],
-            'deal_rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
-            'deal_network_fee_bp' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'agreement_affiliate_email' => ['required', 'email', 'max:255'],
+            'agreement_rate_base_bp' => ['nullable', 'integer', 'min:0'],
+            'agreement_rate_fixed_minor' => ['nullable', 'integer', 'min:0'],
+            'agreement_network_fee_bp' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'agreement_settlement_responsibility' => ['required', 'in:merchant,network'],
+            'agreement_payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'agreement_starts_at' => ['nullable', 'date'],
+            'agreement_ends_at' => ['nullable', 'date'],
+            'agreement_notes' => ['nullable', 'string', 'max:5000'],
         ]);
 
         try {
-            $merchants->upsertDeal(Auth::user(), $this->offerId, $this->deal_affiliate_email, [
-                'rate_base_bp' => $this->intOrNull($this->deal_rate_base_bp),
-                'rate_fixed_minor' => $this->intOrNull($this->deal_rate_fixed_minor),
-                'network_fee_bp' => $this->intOrNull($this->deal_network_fee_bp),
-                'currency' => $this->currency !== '' ? $this->currency : null,
-                'notes' => $this->deal_notes !== '' ? $this->deal_notes : null,
-            ]);
+            $offer = $merchants->offerFor(Auth::user(), $this->offerId);
+            $isManaged = $offer->managed_program_id !== null;
 
-            $this->reset(['deal_affiliate_email', 'deal_rate_base_bp', 'deal_rate_fixed_minor', 'deal_network_fee_bp', 'deal_notes']);
-            $this->resetPage('dealsPage');
-            $this->message = 'Custom deal saved.';
+            $terms = array_filter([
+                'rate_base_bp' => $this->intOrNull($this->agreement_rate_base_bp),
+                'rate_fixed_minor' => $this->intOrNull($this->agreement_rate_fixed_minor),
+                'network_fee_bp' => $this->intOrNull($this->agreement_network_fee_bp),
+                'currency' => ! $isManaged && $this->currency !== '' ? $this->currency : null,
+                'settlement_responsibility' => $this->agreement_settlement_responsibility,
+                'payment_terms_days' => $this->intOrNull($this->agreement_payment_terms_days),
+                'starts_at' => $this->agreement_starts_at !== '' ? $this->agreement_starts_at : null,
+                'ends_at' => $this->agreement_ends_at !== '' ? $this->agreement_ends_at : null,
+                'notes' => $this->agreement_notes !== '' ? $this->agreement_notes : null,
+            ], static fn (mixed $value): bool => $value !== null && $value !== '');
+
+            $merchants->proposeAgreement(Auth::user(), $this->offerId, $this->agreement_affiliate_email, $terms);
+
+            $this->reset(['agreement_affiliate_email', 'agreement_rate_base_bp', 'agreement_rate_fixed_minor', 'agreement_network_fee_bp', 'agreement_payment_terms_days', 'agreement_starts_at', 'agreement_ends_at', 'agreement_notes']);
+            $this->agreement_settlement_responsibility = 'merchant';
+            $this->resetPage('agreementsPage');
+            $this->message = 'Agreement terms proposed. They take effect once the creator accepts.';
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->error = ActionFailure::message($exception);
         }
     }
 
-    public function revokeDeal(string $dealId, AffiliateMerchantService $merchants): void
+    public function withdrawAgreement(string $agreementId, AffiliateMerchantService $merchants): void
     {
         try {
-            $merchants->revokeDeal(Auth::user(), $this->offerId, $dealId);
-            $this->message = 'Custom deal revoked.';
+            $merchants->withdrawAgreement(Auth::user(), $this->offerId, $agreementId);
+            $this->message = 'Agreement proposal withdrawn.';
+            $this->error = null;
+        } catch (\Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
+    public function terminateAgreement(string $agreementId, AffiliateMerchantService $merchants): void
+    {
+        try {
+            $merchants->terminateAgreement(Auth::user(), $this->offerId, $agreementId, $this->agreement_termination_reason !== '' ? $this->agreement_termination_reason : null);
+            $this->agreement_termination_reason = '';
+            $this->message = 'Agreement terminated.';
+            $this->error = null;
+        } catch (\Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
+    public function renewAgreement(string $agreementId, AffiliateMerchantService $merchants): void
+    {
+        try {
+            $merchants->renewAgreement(Auth::user(), $this->offerId, $agreementId);
+            $this->resetPage('agreementsPage');
+            $this->message = 'Renewal proposed with the same terms. It takes effect once the creator accepts.';
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->error = ActionFailure::message($exception);

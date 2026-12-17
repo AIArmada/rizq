@@ -145,6 +145,7 @@ test('click trend excludes bots other creators and clicks outside the window', f
     $click($own, $creator, now()->addDay());
 
     $affiliateId = performanceIdentity($creator);
+    $this->actingAs($creator);
     $trend = OwnerContext::withOwner($creator, fn (): array => app(AffiliateDashboardService::class)->clicksTrend($affiliateId));
 
     expect(array_column($trend, 'value'))->toBe([0, 0, 0, 0, 0, 1, 1]);
@@ -231,6 +232,7 @@ test('click trend groups clicks by the configured local day rather than UTC midn
     }
 
     $affiliateId = performanceIdentity($creator);
+    $this->actingAs($creator);
     $trend = OwnerContext::withOwner($creator, fn (): array => app(AffiliateDashboardService::class)->clicksTrend($affiliateId, 2));
     expect(array_column($trend, 'value'))->toBe([1, 1]);
 });
@@ -260,6 +262,7 @@ test('batched tracking link lookup and analytics keep constant database round tr
     $marketplace = app(AffiliateMarketplaceService::class);
     $dashboard = app(AffiliateDashboardService::class);
     $affiliateId = performanceIdentity($creator);
+    $this->actingAs($creator);
     OwnerContext::withOwner($creator, function () use ($affiliateId, $marketplace, $dashboard, $ids): void {
         $marketplace->defaultLinkUrls($affiliateId, [$ids[0]]);
         $dashboard->clicksTrend($affiliateId);

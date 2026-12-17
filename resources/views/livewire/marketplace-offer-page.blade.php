@@ -18,7 +18,7 @@
                 <span class="rate-pill">{{ $offer->formattedRate() }}</span>
                 @if($offer->is_featured)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Featured</span>@endif
                 <span class="rounded-full bg-[#e5f5c8] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#315f43]">✓ Verified merchant</span>
-                @if($deal)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#c7f15c]">Custom deal · @if($deal->rate_fixed_minor !== null){{ app(\App\Services\AffiliateDashboardService::class)->money((int) $deal->rate_fixed_minor, $deal->currency ?? 'MYR') }}@elseif($deal->rate_base_bp !== null){{ number_format($deal->rate_base_bp / 100, 2) }}%@endif</span>@endif
+                @if($agreement)<span class="rounded-full bg-[#082d25] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#c7f15c]">Agreed terms · @if($agreement->rateFixedMinor !== null){{ app(\App\Services\AffiliateDashboardService::class)->money((int) $agreement->rateFixedMinor, $agreement->currency ?? 'MYR') }}@elseif($agreement->rateBaseBp !== null){{ number_format($agreement->rateBaseBp / 100, 2) }}%@endif · v{{ $agreement->version }}</span>@endif
                 @if($lockingDays > 0)<span class="rounded-full bg-[#f1f5ed] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#527463]">{{ $lockingDays }}-day lock</span>@endif
             </div>
             @if($offer->description)<p class="mt-5 max-w-xl text-sm leading-6 text-[#5e7b6e] sm:text-base">{{ $offer->description }}</p>@endif
@@ -32,7 +32,7 @@
                 @elseif($applicationStatus !== null)
                     <span class="rounded-full bg-[#f1f5ed] px-4 py-2.5 text-xs font-bold text-[#5c7a6c]">{{ $applicationStatus->label() }}</span>
                 @else
-                    <button wire:loading.attr="disabled" wire:click="applyToOffer('{{ $offer->id }}')" class="lime-button">Apply to promote <span>→</span></button>
+                    <button wire:loading.attr="disabled" wire:click="applyToOffer" class="lime-button">Apply to promote <span>→</span></button>
                 @endif
             </div>
         </div>
@@ -54,6 +54,33 @@
                 @if(isset($promotion['ends_at']))<p class="mt-1 text-[11px] text-[#52764e]">Runs until {{ \Carbon\CarbonImmutable::parse($promotion['ends_at'])->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
             </div>
             <span class="rate-pill shrink-0">@if(isset($promotion['override_rate_bp'])){{ number_format(((int) $promotion['override_rate_bp']) / 100, 2) }}% override @elseif(isset($promotion['bonus_rate_bp']))+{{ number_format(((int) $promotion['bonus_rate_bp']) / 100, 2) }}% bonus @elseif(isset($promotion['bonus_fixed_minor']))+{{ app(\App\Services\AffiliateDashboardService::class)->money((int) $promotion['bonus_fixed_minor'], $offer->currency ?? 'MYR') }} bonus @elseif(isset($promotion['multiplier'])){{ number_format((float) $promotion['multiplier'], 2) }}× multiplier @else Limited-time bonus @endif</span>
+        </section>
+    @endif
+
+    @if($pendingAgreement)
+        <section class="mt-5 panel-card">
+            <p class="eyebrow">Proposed custom terms</p>
+            <h2 class="mt-2 font-display text-2xl leading-none tracking-[-0.05em]">Private terms proposed for you</h2>
+            <p class="mt-3 text-sm font-bold text-[#315f43]">
+                @if($pendingAgreement->rate_fixed_minor !== null)
+                    {{ app(\App\Services\AffiliateDashboardService::class)->money((int) $pendingAgreement->rate_fixed_minor, $pendingAgreement->currency ?? 'MYR') }} fixed
+                @elseif($pendingAgreement->rate_base_bp !== null)
+                    {{ number_format($pendingAgreement->rate_base_bp / 100, 2) }}% commission
+                @else
+                    Standard offer rate
+                @endif
+                @if($pendingAgreement->network_fee_bp !== null) · {{ number_format($pendingAgreement->network_fee_bp / 100, 2) }}% network fee @endif
+                · {{ $pendingAgreement->settlement_responsibility->value === 'network' ? 'Network pays you' : 'Merchant pays you' }}
+                @if($pendingAgreement->payment_terms_days > 0) · {{ $pendingAgreement->payment_terms_days }}-day payment terms @endif
+            </p>
+            @if($pendingAgreement->starts_at)<p class="mt-1 text-[11px] text-[#668575]">Effective {{ $pendingAgreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
+            @if($pendingAgreement->ends_at)<p class="mt-1 text-[11px] text-[#668575]">Expires {{ $pendingAgreement->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
+            @if($pendingAgreement->notes)<p class="mt-2 text-sm leading-6 text-[#5c7a6c]">{{ $pendingAgreement->notes }}</p>@endif
+            <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves the standard offer rate in place.</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button wire:click="acceptAgreement('{{ $pendingAgreement->id }}')" class="lime-button">Accept these terms <span>→</span></button>
+                <button wire:click="rejectAgreement('{{ $pendingAgreement->id }}')" class="rounded-full border border-[#c7d9c3] px-4 py-2.5 text-xs font-bold text-[#8a2a2a]">Decline</button>
+            </div>
         </section>
     @endif
 
@@ -182,7 +209,7 @@
                 <div><label class="field-label" for="linkSub2">Sub ID 2 <span class="font-normal normal-case tracking-normal text-[#6b8a79]">(optional)</span></label><input id="linkSub2" type="text" wire:model.blur="linkSub2" class="form-input" placeholder="audience" autocomplete="off"></div>
                 <div><label class="field-label" for="linkSub3">Sub ID 3 <span class="font-normal normal-case tracking-normal text-[#6b8a79]">(optional)</span></label><input id="linkSub3" type="text" wire:model.blur="linkSub3" class="form-input" placeholder="placement" autocomplete="off"></div>
             </div>
-            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="createOfferLink('{{ $offer->id }}')" class="lime-button">Create link <span>→</span></button></div>
+            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="createOfferLink" class="lime-button">Create link <span>→</span></button></div>
             <div class="mt-5 border-t border-[#e2ebe0] pt-5">
                 <p class="field-label">Link style</p>
                 <div class="mt-2 flex flex-wrap gap-4" role="radiogroup" aria-label="Link style">
@@ -228,7 +255,7 @@
             <p class="mt-3 text-sm text-[#5c7a6c]">Your application is under review. The link studio unlocks once the merchant approves you.</p>
         @else
             <p class="mt-3 text-sm text-[#5c7a6c]">Apply to this offer to unlock the link studio and start earning.</p>
-            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="applyToOffer('{{ $offer->id }}')" class="lime-button">Apply to promote <span>→</span></button></div>
+            <div class="mt-4"><button wire:loading.attr="disabled" wire:click="applyToOffer" class="lime-button">Apply to promote <span>→</span></button></div>
         @endif
     </section>
 </div>

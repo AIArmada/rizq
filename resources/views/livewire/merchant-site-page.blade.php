@@ -87,7 +87,9 @@
             <div><dt class="field-label">Conversion endpoint</dt><dd class="form-input font-mono">{{ $integration['postback_url'] }}</dd></div>
             <div><dt class="field-label">Void endpoint</dt><dd class="form-input font-mono">{{ $integration['void_url'] }}</dd></div>
             <div><dt class="field-label">Adjust endpoint</dt><dd class="form-input font-mono">{{ $integration['adjust_url'] }}</dd></div>
+            <div><dt class="field-label">Test-event endpoint</dt><dd class="form-input font-mono">{{ $integration['test_event_url'] }}</dd></div>
             <div><dt class="field-label">Site identifier</dt><dd class="form-input font-mono">{{ $integration['site_identifier'] }}</dd></div>
+            <p class="text-[11px] text-[#668575] sm:col-span-2">Test events are isolated simulations: they prove your integration wiring without creating conversions, obligations, or payouts.</p>
             <div><dt class="field-label">Catalog token</dt><dd class="text-sm {{ $integration['token_set'] ? 'text-[#315f43]' : 'text-[#8a2a2a]' }}">{{ $integration['token_set'] ? 'Set — used as the Bearer token.' : 'Not set — postbacks will be rejected.' }}</dd></div>
         </dl>
 
@@ -130,6 +132,73 @@
         </div>
         <label class="mt-4 flex items-center gap-2 text-sm text-[#587267]"><input type="checkbox" wire:model.blur="settlement_require_settled" class="h-4 w-4 rounded border-[#b9ccb9]"> Require settled conversions before payout</label>
         <div class="mt-5"><button wire:click="saveSettlementSettings" class="lime-button">Save settlement settings <span>→</span></button></div>
+    </section>
+
+    <section class="panel-card mt-6 max-w-3xl">
+        <h2 class="text-lg font-bold">Funding &amp; integration health</h2>
+        <p class="mt-1 text-sm text-[#5c7a6c]">Native funding reservations, movements, and integration signals for this site. Funding moves only against independently verified deposits — there is no manual deposit entry.</p>
+
+        <div class="mt-5 space-y-3">
+            @forelse($funding['summaries'] as $fundingSummary)
+                <div wire:key="funding-{{ $fundingSummary['currency'] }}" class="rounded-2xl border border-[#dbe6dc] bg-[#fbfcf9] p-4">
+                    <p class="font-bold">{{ $fundingSummary['currency'] }}</p>
+                    <dl class="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+                        <div><dt class="field-label">Prepaid balance</dt><dd class="font-bold">@if($fundingSummary['prepaid_balance_minor'] !== null){{ $money->money((int) $fundingSummary['prepaid_balance_minor'], $fundingSummary['currency']) }}@else Exposure-tracked @endif</dd></div>
+                        <div><dt class="field-label">Reserved</dt><dd class="font-bold">{{ $money->money((int) $fundingSummary['reserved_minor'], $fundingSummary['currency']) }}</dd></div>
+                        <div><dt class="field-label">Consumed</dt><dd class="font-bold">{{ $money->money((int) $fundingSummary['consumed_minor'], $fundingSummary['currency']) }}</dd></div>
+                        <div><dt class="field-label">Open exposure</dt><dd class="font-bold">{{ $money->money((int) $fundingSummary['exposure_minor'], $fundingSummary['currency']) }}</dd></div>
+                        <div><dt class="field-label">Exposure limit</dt><dd class="font-bold">@if($fundingSummary['exposure_limit_minor'] !== null){{ $money->money((int) $fundingSummary['exposure_limit_minor'], $fundingSummary['currency']) }}@else Unlimited @endif</dd></div>
+                        <div><dt class="field-label">Overdue statements</dt><dd class="font-bold">{{ $money->money((int) $fundingSummary['overdue_minor'], $fundingSummary['currency']) }}</dd></div>
+                    </dl>
+                </div>
+            @empty
+                <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-4 text-sm text-[#5c7a6c]">No funding activity yet.</div>
+            @endforelse
+        </div>
+
+        @if($funding['movements']->isNotEmpty())
+            <p class="eyebrow mt-6">Recent funding movements</p>
+            <div class="mt-3 space-y-2">
+                @foreach($funding['movements'] as $movement)
+                    <div wire:key="movement-{{ $movement->id }}" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dbe6dc] bg-white p-3 text-xs">
+                        <span class="font-bold">{{ $movement->type }}</span>
+                        <span>{{ $money->money((int) $movement->amount_minor, $movement->currency) }}</span>
+                        <span class="text-[#668575]">{{ $movement->reference ?? '—' }}</span>
+                        <span class="text-[#668575]">{{ $movement->occurred_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</span>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
+        @if($funding['reservations']->isNotEmpty())
+            <p class="eyebrow mt-6">Recent funding reservations</p>
+            <div class="mt-3 space-y-2">
+                @foreach($funding['reservations'] as $reservation)
+                    <div wire:key="reservation-{{ $reservation->id }}" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dbe6dc] bg-white p-3 text-xs">
+                        <span class="font-bold uppercase">{{ $reservation->status }}</span>
+                        <span>{{ $money->money((int) $reservation->amount_minor, $reservation->currency) }} reserved</span>
+                        <span>{{ $money->money((int) $reservation->funded_minor, $reservation->currency) }} funded</span>
+                        <span class="text-[#668575]">{{ $reservation->reserved_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</span>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
+        <div class="mt-6 border-t border-[#e2ebe0] pt-5">
+            <p class="eyebrow">Integration health</p>
+            <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                <div><dt class="field-label">Last health check</dt><dd class="font-bold">{{ $integrationHealth['last_check_status'] ? ucfirst($integrationHealth['last_check_status']).' · '.\Carbon\CarbonImmutable::parse($integrationHealth['last_check_at'])->setTimezone(config('app.display_timezone'))->format('j M Y H:i') : 'Never run' }}</dd></div>
+                <div><dt class="field-label">Failed requests (24h)</dt><dd class="font-bold">{{ $integrationHealth['recent_failure_count'] }}</dd></div>
+                <div><dt class="field-label">Last genuine activity</dt><dd class="font-bold">{{ $integrationHealth['last_genuine_activity_at'] ? \Carbon\CarbonImmutable::parse($integrationHealth['last_genuine_activity_at'])->setTimezone(config('app.display_timezone'))->format('j M Y H:i') : 'None observed yet' }}</dd></div>
+                <div><dt class="field-label">Last test event</dt><dd class="font-bold">{{ $integrationHealth['last_test_event_at'] ? \Carbon\CarbonImmutable::parse($integrationHealth['last_test_event_at'])->setTimezone(config('app.display_timezone'))->format('j M Y H:i') : 'None yet' }}</dd></div>
+            </dl>
+            @if($integrationHealth['inactive'])
+                <p class="mt-3 text-[11px] font-bold text-[#8a6d1a]">No successful merchant activity was observed in the configured window. Inactivity alone is not proof of failure — run a health check or send a test event.</p>
+            @endif
+            @if($site->isVerified())
+                <div class="mt-4"><button wire:click="runHealthCheck" class="lime-button">Run integration health check <span>→</span></button></div>
+            @endif
+        </div>
     </section>
 
     <section class="mt-10 max-w-3xl">

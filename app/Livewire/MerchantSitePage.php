@@ -152,6 +152,21 @@ final class MerchantSitePage extends Component
         }
     }
 
+    public function runHealthCheck(AffiliateMerchantService $merchants): void
+    {
+        $this->rotatedToken = null;
+
+        try {
+            $signal = $merchants->runIntegrationHealth(Auth::user(), $merchants->siteFor(Auth::user(), $this->siteId));
+            $this->message = $signal->status === 'passed'
+                ? 'Integration health check passed. Test events simulate conversions without creating obligations.'
+                : 'Integration health check failed. Review recent failures below, then run the check again.';
+            $this->error = null;
+        } catch (\Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
     public function submitOffer(AffiliateMerchantService $merchants): void
     {
         $this->rotatedToken = null;
@@ -217,6 +232,8 @@ final class MerchantSitePage extends Component
             'verificationInstructions' => $instructions,
             'verificationMethods' => self::VERIFICATION_METHODS,
             'statements' => $merchants->statementsForSite($user, $site),
+            'funding' => $merchants->fundingForSite($user, $site),
+            'integrationHealth' => $merchants->integrationHealthForSite($user, $site),
             'money' => app(AffiliateDashboardService::class),
         ])->layout('layouts.app');
     }

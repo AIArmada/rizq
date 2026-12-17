@@ -43,10 +43,19 @@ jobs:
         with:
           path: rizq
           persist-credentials: false
+      - name: Read pinned Commerce revision
+        id: commerce-revision
+        run: |
+          revision="$(tr -d '[:space:]' < rizq/.github/commerce-revision)"
+          if ! printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "Invalid Commerce revision pin: $revision" >&2
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           repository: AIArmada/commerce
-          ref: 273d816097b8c9ec5ea3154110b22cba5b9062ee
+          ref: ${{ steps.commerce-revision.outputs.revision }}
           path: commerce
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -82,6 +91,9 @@ jobs:
       - name: Verify fresh schema
         working-directory: rizq
         run: php artisan migrate:fresh --force
+      - name: Verify formatting
+        working-directory: rizq
+        run: vendor/bin/pint --test
       - name: Run test suite
         working-directory: rizq
-        run: php artisan test
+        run: php artisan test --parallel

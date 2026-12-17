@@ -10,7 +10,8 @@ use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\EvaluateActivePromotion;
 use AIArmada\AffiliateNetwork\Features\Catalog\Queries\EvaluateOfferRestrictions;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferDeal;
+use AIArmada\AffiliateNetwork\Data\AgreementStatus;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Models\MerchantStatement;
@@ -492,7 +493,7 @@ describe('draft power settings feed the package evaluators', function (): void {
     });
 });
 
-describe('invitations custom deals and promo coupons', function (): void {
+describe('invitations custom agreements and promo coupons', function (): void {
     test('merchant creates and revokes a private offer invitation', function (): void {
         $merchant = User::factory()->create();
         $this->actingAs($merchant);
@@ -538,7 +539,7 @@ describe('invitations custom deals and promo coupons', function (): void {
         expect(AffiliateOfferInvitation::query()->where('offer_id', $offer->getKey())->count())->toBe(0);
     });
 
-    test('merchant upserts and revokes a custom affiliate deal', function (): void {
+    test('merchant proposes and withdraws custom agreement terms', function (): void {
         $merchant = User::factory()->create();
         $this->actingAs($merchant);
         $creator = User::factory()->create(['email' => 'deal-creator@example.com']);
@@ -548,25 +549,25 @@ describe('invitations custom deals and promo coupons', function (): void {
 
         $component = Livewire::actingAs($merchant)
             ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
-            ->set('deal_affiliate_email', 'deal-creator@example.com')
-            ->set('deal_rate_base_bp', '2500')
-            ->set('deal_network_fee_bp', '200')
-            ->set('deal_notes', 'Bespoke negotiated rate')
-            ->call('saveDeal')
-            ->assertSee('Custom deal saved')
+            ->set('agreement_affiliate_email', 'deal-creator@example.com')
+            ->set('agreement_rate_base_bp', '2500')
+            ->set('agreement_network_fee_bp', '200')
+            ->set('agreement_notes', 'Bespoke negotiated rate')
+            ->call('proposeAgreement')
+            ->assertSee('Agreement terms proposed')
             ->assertSee('25.00%');
 
-        $deal = AffiliateOfferDeal::query()->where('offer_id', $offer->getKey())->firstOrFail();
+        $agreement = AffiliateOfferAgreement::query()->where('offer_id', $offer->getKey())->firstOrFail();
 
-        expect($deal->affiliate_id)->toBe(app(CreatorIdentity::class)->for($creator))
-            ->and($deal->rate_base_bp)->toBe(2500)
-            ->and($deal->network_fee_bp)->toBe(200)
-            ->and($deal->notes)->toBe('Bespoke negotiated rate')
-            ->and($deal->is_active)->toBeTrue();
+        expect($agreement->affiliate_id)->toBe(app(CreatorIdentity::class)->for($creator))
+            ->and($agreement->rate_base_bp)->toBe(2500)
+            ->and($agreement->network_fee_bp)->toBe(200)
+            ->and($agreement->notes)->toBe('Bespoke negotiated rate')
+            ->and($agreement->status)->toBe(AgreementStatus::Proposed);
 
-        $component->call('revokeDeal', (string) $deal->getKey())->assertSee('Custom deal revoked');
+        $component->call('withdrawAgreement', (string) $agreement->getKey())->assertSee('Agreement proposal withdrawn');
 
-        expect($deal->fresh()->is_active)->toBeFalse();
+        expect($agreement->fresh()->status)->toBe(AgreementStatus::Rejected);
     });
 
     test('merchant assigns and revokes a promo coupon', function (): void {
@@ -598,7 +599,7 @@ describe('invitations custom deals and promo coupons', function (): void {
         expect($coupon->fresh()->is_active)->toBeFalse();
     });
 
-    test('merchant lists invitations deals and coupons with affiliate details', function (): void {
+    test('merchant lists invitations agreements and coupons with affiliate details', function (): void {
         $merchant = User::factory()->create();
         $this->actingAs($merchant);
         $creator = User::factory()->create([
@@ -613,11 +614,10 @@ describe('invitations custom deals and promo coupons', function (): void {
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
-        AffiliateOfferDeal::factory()
+        AffiliateOfferAgreement::factory()
             ->forOffer($offer)
-            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
-            ->percentage(1800)
-            ->create();
+            ->accepted()
+            ->create(['affiliate_id' => app(CreatorIdentity::class)->for($creator), 'rate_base_bp' => 1800]);
         AffiliateOfferCoupon::factory()
             ->forOffer($offer)
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
@@ -670,7 +670,7 @@ describe('cross-merchant isolation', function (): void {
         }
     });
 
-    test('foreign merchant cannot touch offers controls invitations deals or coupons', function (): void {
+    test('foreign merchant cannot touch offers controls invitations agreements or coupons', function (): void {
         $owner = User::factory()->create();
         $this->actingAs($owner);
         $intruder = User::factory()->create();
@@ -684,11 +684,10 @@ describe('cross-merchant isolation', function (): void {
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
-        $deal = AffiliateOfferDeal::factory()
+        $agreement = AffiliateOfferAgreement::factory()
             ->forOffer($offer)
-            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
-            ->percentage(2000)
-            ->create();
+            ->accepted()
+            ->create(['affiliate_id' => app(CreatorIdentity::class)->for($creator), 'rate_base_bp' => 2000]);
         $coupon = AffiliateOfferCoupon::factory()
             ->forOffer($offer)
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
@@ -707,8 +706,9 @@ describe('cross-merchant isolation', function (): void {
             fn () => $service->offerDetailsFor($intruder, (string) $offer->getKey()),
             fn () => $service->inviteToOffer($intruder, (string) $offer->getKey(), 'shared-creator@example.com'),
             fn () => $service->revokeInvitation($intruder, (string) $offer->getKey(), (string) $invitation->getKey()),
-            fn () => $service->upsertDeal($intruder, (string) $offer->getKey(), 'shared-creator@example.com', ['rate_base_bp' => 9000]),
-            fn () => $service->revokeDeal($intruder, (string) $offer->getKey(), (string) $deal->getKey()),
+            fn () => $service->proposeAgreement($intruder, (string) $offer->getKey(), 'shared-creator@example.com', ['rate_base_bp' => 9000]),
+            fn () => $service->withdrawAgreement($intruder, (string) $offer->getKey(), (string) $agreement->getKey()),
+            fn () => $service->terminateAgreement($intruder, (string) $offer->getKey(), (string) $agreement->getKey()),
             fn () => $service->assignCoupon($intruder, (string) $offer->getKey(), 'shared-creator@example.com', 'HACKED10'),
             fn () => $service->revokeCoupon($intruder, (string) $offer->getKey(), (string) $coupon->getKey()),
         ] as $attempt) {
@@ -721,11 +721,11 @@ describe('cross-merchant isolation', function (): void {
         }
 
         expect($invitation->fresh()->revoked_at)->toBeNull()
-            ->and($deal->fresh()->is_active)->toBeTrue()
+            ->and($agreement->fresh()->status)->toBe(AgreementStatus::Accepted)
             ->and($coupon->fresh()->is_active)->toBeTrue();
     });
 
-    test('an offer action cannot target an invitation deal or coupon from another offer', function (): void {
+    test('an offer action cannot target an invitation agreement or coupon from another offer', function (): void {
         $merchant = User::factory()->create();
         $this->actingAs($merchant);
         $creator = User::factory()->create(['email' => 'scope-creator@example.com']);
@@ -740,10 +740,10 @@ describe('cross-merchant isolation', function (): void {
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
-        $foreignDeal = AffiliateOfferDeal::factory()
+        $foreignAgreement = AffiliateOfferAgreement::factory()
             ->forOffer($other)
-            ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
-            ->create();
+            ->accepted()
+            ->create(['affiliate_id' => app(CreatorIdentity::class)->for($creator)]);
         $foreignCoupon = AffiliateOfferCoupon::factory()
             ->forOffer($other)
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
@@ -754,7 +754,8 @@ describe('cross-merchant isolation', function (): void {
 
         foreach ([
             fn () => $service->revokeInvitation($merchant, (string) $offer->getKey(), (string) $foreignInvitation->getKey()),
-            fn () => $service->revokeDeal($merchant, (string) $offer->getKey(), (string) $foreignDeal->getKey()),
+            fn () => $service->withdrawAgreement($merchant, (string) $offer->getKey(), (string) $foreignAgreement->getKey()),
+            fn () => $service->terminateAgreement($merchant, (string) $offer->getKey(), (string) $foreignAgreement->getKey()),
             fn () => $service->revokeCoupon($merchant, (string) $offer->getKey(), (string) $foreignCoupon->getKey()),
         ] as $attempt) {
             try {
@@ -766,7 +767,7 @@ describe('cross-merchant isolation', function (): void {
         }
 
         expect($foreignInvitation->fresh()->revoked_at)->toBeNull()
-            ->and($foreignDeal->fresh()->is_active)->toBeTrue()
+            ->and($foreignAgreement->fresh()->status)->toBe(AgreementStatus::Accepted)
             ->and($foreignCoupon->fresh()->is_active)->toBeTrue();
     });
 });

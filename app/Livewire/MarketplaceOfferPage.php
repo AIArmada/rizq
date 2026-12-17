@@ -49,13 +49,13 @@ final class MarketplaceOfferPage extends Component
         $this->offerId = (string) $marketplace->accessibleOffer($offer, $this->affiliateId(), $this->invitationToken())->getKey();
     }
 
-    public function applyToOffer(string $offerId, AffiliateMarketplaceService $marketplace): void
+    public function applyToOffer(): void
     {
-        abort_unless($offerId === $this->offerId, 404);
         $this->resetFeedback();
 
         try {
-            $application = $marketplace->applyToOffer($this->affiliateId(), $offerId, 'I want to promote this offer.', $this->invitationToken());
+            $marketplace = app(AffiliateMarketplaceService::class);
+            $application = $marketplace->applyToOffer($this->affiliateId(), $this->offerId, 'I want to promote this offer.', $this->invitationToken());
             $this->message = $application->isApproved() ? 'Offer approved. It is ready for a deep link.' : 'Application sent for review.';
             $this->error = null;
         } catch (\Throwable $exception) {
@@ -63,15 +63,15 @@ final class MarketplaceOfferPage extends Component
         }
     }
 
-    public function createOfferLink(string $offerId, AffiliateMarketplaceService $marketplace): void
+    public function createOfferLink(): void
     {
-        abort_unless($offerId === $this->offerId, 404);
         $this->resetFeedback();
 
         try {
+            $marketplace = app(AffiliateMarketplaceService::class);
             $link = $marketplace->createOfferLink(
                 $this->affiliateId(),
-                $offerId,
+                $this->offerId,
                 $this->linkCampaign ?: null,
                 $marketplace->buildUtmParameters([
                     'utm_source' => $this->utm_source,
@@ -87,6 +87,32 @@ final class MarketplaceOfferPage extends Component
             );
             $this->createdLink = $marketplace->offerTrackingUrl($link);
             $this->message = 'Deep link created. Copy it into your next post.';
+            $this->error = null;
+        } catch (\Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
+    public function acceptAgreement(string $agreementId): void
+    {
+        $this->resetFeedback();
+
+        try {
+            app(AffiliateMarketplaceService::class)->acceptAgreement($this->affiliateId(), $agreementId);
+            $this->message = 'Agreement accepted. Your agreed terms now apply to this offer.';
+            $this->error = null;
+        } catch (\Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
+    public function rejectAgreement(string $agreementId): void
+    {
+        $this->resetFeedback();
+
+        try {
+            app(AffiliateMarketplaceService::class)->rejectAgreement($this->affiliateId(), $agreementId);
+            $this->message = 'Proposed terms declined. The standard offer rate still applies.';
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->error = ActionFailure::message($exception);
@@ -114,7 +140,8 @@ final class MarketplaceOfferPage extends Component
             'links' => app(AffiliateDashboardService::class)->linksForOffer($affiliateId, (string) $offer->getKey()),
             'metrics' => $marketplace->offerMetric($offer),
             'promotion' => $marketplace->activePromotion($offer),
-            'deal' => $marketplace->dealForOffer($affiliateId, (string) $offer->getKey()),
+            'agreement' => $marketplace->agreementForOffer($affiliateId, (string) $offer->getKey()),
+            'pendingAgreement' => $marketplace->pendingAgreementForOffer($affiliateId, (string) $offer->getKey()),
             'coupons' => $marketplace->couponsForOffer($affiliateId, (string) $offer->getKey()),
             'lockingDays' => $offer->locking_days > 0 ? $offer->locking_days : (int) ($offer->site?->default_locking_days ?? config('affiliate-network.locking.default_days', 0)),
         ])->layout('layouts.app');
