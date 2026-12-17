@@ -5,6 +5,7 @@ use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
 use AIArmada\AffiliateNetwork\Data\RestrictionContext;
+use AIArmada\AffiliateNetwork\Database\Factories\AffiliateOfferAgreementFactory;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
@@ -212,7 +213,7 @@ describe('settlement locking and statements', function (): void {
             ->set('settlement_locking_days', '14')
             ->set('settlement_require_settled', true)
             ->set('settlement_spend_cap_minor', '250000')
-            ->set('settlement_budget_currency', 'usd')
+            ->set('settlement_exposure_limit_minor', '500000')
             ->call('saveSettlementSettings')
             ->assertSee('Settlement and budget settings saved');
 
@@ -221,7 +222,8 @@ describe('settlement locking and statements', function (): void {
         expect($site->default_locking_days)->toBe(14)
             ->and($site->require_settled_for_payout)->toBeTrue()
             ->and($site->monthly_spend_cap_minor)->toBe(250000)
-            ->and($site->budget_currency)->toBe('USD');
+            ->and($site->exposure_limit_minor)->toBe(500000)
+            ->and($site->budget_currency)->toBeNull();
     });
 
     test('merchant statements render on the site portal', function (): void {
@@ -616,7 +618,7 @@ describe('invitations custom agreements and promo coupons', function (): void {
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
-        AffiliateOfferAgreement::factory()
+        AffiliateOfferAgreementFactory::new()
             ->forOffer($offer)
             ->accepted()
             ->create(['affiliate_id' => app(CreatorIdentity::class)->for($creator), 'rate_base_bp' => 1800]);
@@ -686,7 +688,7 @@ describe('cross-merchant isolation', function (): void {
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
-        $agreement = AffiliateOfferAgreement::factory()
+        $agreement = AffiliateOfferAgreementFactory::new()
             ->forOffer($offer)
             ->accepted()
             ->create(['affiliate_id' => app(CreatorIdentity::class)->for($creator), 'rate_base_bp' => 2000]);
@@ -742,7 +744,7 @@ describe('cross-merchant isolation', function (): void {
             ->forAffiliateId(app(CreatorIdentity::class)->for($creator))
             ->pending()
             ->create();
-        $foreignAgreement = AffiliateOfferAgreement::factory()
+        $foreignAgreement = AffiliateOfferAgreementFactory::new()
             ->forOffer($other)
             ->accepted()
             ->create(['affiliate_id' => app(CreatorIdentity::class)->for($creator)]);
@@ -774,20 +776,21 @@ describe('cross-merchant isolation', function (): void {
     });
 });
 
-test('clearing settlement fields removes the existing cap and currency', function (): void {
+test('clearing settlement fields removes the existing caps but leaves the funding currency untouched', function (): void {
     $merchant = User::factory()->create();
     $this->actingAs($merchant);
-    $site = powerSite($merchant, ['monthly_spend_cap_minor' => 250000, 'budget_currency' => 'USD']);
+    $site = powerSite($merchant, ['monthly_spend_cap_minor' => 250000, 'exposure_limit_minor' => 400000, 'budget_currency' => 'USD']);
 
     Livewire::actingAs($merchant)
         ->test(MerchantSitePage::class, ['site' => (string) $site->getKey()])
         ->set('settlement_spend_cap_minor', '')
-        ->set('settlement_budget_currency', '')
+        ->set('settlement_exposure_limit_minor', '')
         ->call('saveSettlementSettings')
         ->assertSee('Settlement and budget settings saved.');
 
     expect($site->refresh()->monthly_spend_cap_minor)->toBeNull()
-        ->and($site->budget_currency)->toBeNull();
+        ->and($site->exposure_limit_minor)->toBeNull()
+        ->and($site->budget_currency)->toBe('USD');
 });
 
 test('an offer review cannot mutate another offer application even for the same merchant', function (): void {

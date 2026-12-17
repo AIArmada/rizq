@@ -6,6 +6,7 @@ use AIArmada\AffiliateNetwork\Contracts\CommercialAgreementAuthorizer as Commerc
 use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
 use AIArmada\AffiliateNetwork\Data\PayoutOperator;
+use AIArmada\AffiliateNetwork\Database\Factories\AffiliateOfferAgreementFactory;
 use AIArmada\AffiliateNetwork\Exceptions\CapExceededException;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
@@ -227,7 +228,6 @@ test('managed program proposals reject commission overrides but accept fee terms
     $creator = User::factory()->create(['email' => 'managed-creator@example.com']);
     $site = integritySite($merchant);
     $offer = integrityOffer($site, ['managed_program_id' => (string) Str::uuid()]);
-    integrityLink($offer, $creator);
     $creatorAffiliateId = integrityCreatorId($creator);
     $merchants = app(AffiliateMerchantService::class);
 
@@ -523,7 +523,7 @@ test('creator cannot accept terms proposed by their own principal reference', fu
     $offer = integrityOffer($site);
     $creatorAffiliateId = integrityCreatorId($creator);
 
-    $agreement = OwnerContext::withOwner($merchant, fn (): AffiliateOfferAgreement => AffiliateOfferAgreement::factory()
+    $agreement = OwnerContext::withOwner($merchant, fn (): AffiliateOfferAgreement => AffiliateOfferAgreementFactory::new()
         ->forOffer($offer)
         ->create([
             'affiliate_id' => $creatorAffiliateId,
@@ -547,6 +547,7 @@ test('offer page stays bound to the locked offer and only the counterparty creat
     $offer = integrityOffer($site, ['name' => 'Locked integrity offer']);
     $foreignOffer = integrityOffer($site, ['name' => 'Foreign integrity offer']);
     integrityLink($offer, $creator);
+    integrityCreatorId($otherCreator);
     $creatorAffiliateId = integrityCreatorId($creator);
 
     $this->actingAs($merchant);

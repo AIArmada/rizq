@@ -422,7 +422,7 @@ final class AffiliateMerchantService
                 'default_locking_days' => $data['default_locking_days'] ?? $site->default_locking_days,
                 'require_settled_for_payout' => $data['require_settled_for_payout'] ?? $site->require_settled_for_payout,
                 'monthly_spend_cap_minor' => array_key_exists('monthly_spend_cap_minor', $data) ? $data['monthly_spend_cap_minor'] : $site->monthly_spend_cap_minor,
-                'budget_currency' => array_key_exists('budget_currency', $data) ? $data['budget_currency'] : $site->budget_currency,
+                'exposure_limit_minor' => array_key_exists('exposure_limit_minor', $data) ? $data['exposure_limit_minor'] : $site->exposure_limit_minor,
             ];
 
             return $this->updateSite->execute($site, $payload);

@@ -104,18 +104,9 @@
         <h2 class="mt-3 font-display text-3xl tracking-[-0.05em]">Your private terms.</h2>
         <div class="mt-5 space-y-3">
             @forelse($agreements as $agreement)
-                @php
-                    $agreementStatusLabel = $agreement->status->value === 'proposed'
-                        ? 'Awaiting your decision'
-                        : ($agreement->isEffectiveAt(\Carbon\CarbonImmutable::now())
-                            ? 'Active agreed terms'
-                            : ($agreement->starts_at !== null && $agreement->starts_at->isFuture()
-                                ? 'Agreed terms start '.$agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y')
-                                : 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y') ?? '')));
-                @endphp
                 <div wire:key="agreement-{{ $agreement->id }}" class="rounded-2xl border border-[#dbe6dc] bg-white p-4">
                     <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $agreement->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $agreementStatusLabel }} · v{{ $agreement->version }}</p></div>
+                        <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $agreement->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ app(\App\Services\AffiliateDashboardService::class)->agreementStatusLabel($agreement) }} · v{{ $agreement->version }}</p></div>
                         <span class="rate-pill shrink-0">@if($agreement->rate_fixed_minor !== null){{ app(\App\Services\AffiliateDashboardService::class)->money((int) $agreement->rate_fixed_minor, $agreement->currency ?? 'MYR') }}@elseif($agreement->rate_base_bp !== null){{ number_format($agreement->rate_base_bp / 100, 2) }}%@else—@endif</span>
                     </div>
                     @if($agreement->network_fee_bp !== null)<p class="mt-3 text-[11px] text-[#5c7a6c]">Your fee: {{ number_format($agreement->network_fee_bp / 100, 2) }}%</p>@endif

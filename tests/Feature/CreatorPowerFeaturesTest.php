@@ -4,11 +4,11 @@ use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Data\ExternalCommissionOutcome;
 use AIArmada\AffiliateNetwork\Data\PayoutOperator;
 use AIArmada\AffiliateNetwork\Data\PostbackEventType;
+use AIArmada\AffiliateNetwork\Database\Factories\AffiliateOfferAgreementFactory;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\CreateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Ledger\Actions\PostConversionLeg;
@@ -145,7 +145,7 @@ test('dashboard lists creator promo codes and commercial agreements', function (
         ->withCode('RIZQSAVE')
         ->create());
 
-    powerCreatorMerchant($site, fn () => AffiliateOfferAgreement::factory()
+    powerCreatorMerchant($site, fn () => AffiliateOfferAgreementFactory::new()
         ->forOffer($offer)
         ->accepted()
         ->create(['affiliate_id' => powerCreatorId($creator), 'rate_base_bp' => 2200, 'notes' => 'Bespoke rate']));
@@ -307,13 +307,13 @@ test('creator perks paginate independently and never expose another creator reco
         $offer = powerOffer($site, ['name' => sprintf('Perk offer %02d', $index)]);
         powerCreatorMerchant($site, fn () => AffiliateOfferCoupon::factory()->forOffer($offer)->forAffiliateId(powerCreatorId($creator))
             ->withCode(sprintf('PERK%02d', $index))->create(['created_at' => now()->addSeconds($index)]));
-        powerCreatorMerchant($site, fn () => AffiliateOfferAgreement::factory()->forOffer($offer)->accepted()
+        powerCreatorMerchant($site, fn () => AffiliateOfferAgreementFactory::new()->forOffer($offer)->accepted()
             ->create(['affiliate_id' => powerCreatorId($creator), 'rate_base_bp' => 1000 + $index, 'created_at' => now()->addSeconds($index)]));
     }
 
     $foreign = powerOffer($site, ['name' => 'Foreign perk']);
     powerCreatorMerchant($site, fn () => AffiliateOfferCoupon::factory()->forOffer($foreign)->forAffiliateId(powerCreatorId($other))->withCode('FOREIGNPERK')->create());
-    powerCreatorMerchant($site, fn () => AffiliateOfferAgreement::factory()->forOffer($foreign)->accepted()->create(['affiliate_id' => powerCreatorId($other), 'rate_base_bp' => 9000]));
+    powerCreatorMerchant($site, fn () => AffiliateOfferAgreementFactory::new()->forOffer($foreign)->accepted()->create(['affiliate_id' => powerCreatorId($other), 'rate_base_bp' => 9000]));
 
     $this->actingAs($creator);
     $service = app(AffiliateDashboardService::class);

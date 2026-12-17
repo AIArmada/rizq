@@ -33,6 +33,15 @@ use Illuminate\Support\Facades\Auth;
 
 final class AffiliateDashboardService
 {
+    /**
+     * Principal resolutions cached for this service instance (one request
+     * in production) so repeated guarded reads on a page resolve the
+     * affiliate owner once instead of per call.
+     *
+     * @var array<string, true>
+     */
+    private array $verifiedPrincipals = [];
+
     public function __construct(
         private readonly ConfigureCreatorPostback $configureCreatorPostback,
         private readonly DeleteCreatorPostback $deleteCreatorPostback,
@@ -263,6 +272,23 @@ final class AffiliateDashboardService
         abort_unless(app(AffiliateIdentityResolver::class)->findAccessible($affiliateId) instanceof NetworkAffiliate, 403);
     }
 
+    public function agreementStatusLabel(AffiliateOfferAgreement $agreement): string
+    {
+        if ($agreement->status === AgreementStatus::Proposed) {
+            return 'Awaiting your decision';
+        }
+
+        if ($agreement->isEffectiveAt(CarbonImmutable::now())) {
+            return 'Active agreed terms';
+        }
+
+        if ($agreement->starts_at !== null && $agreement->starts_at->isFuture()) {
+            return 'Agreed terms start '.$agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y');
+        }
+
+        return 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y') ?? '');
+    }
+
     private function assertAffiliatePrincipal(string $affiliateId): void
     {
         $user = Auth::user();
@@ -273,11 +299,19 @@ final class AffiliateDashboardService
             return;
         }
 
+        $principalKey = (string) $user->getKey().'|'.$affiliateId;
+
+        if (isset($this->verifiedPrincipals[$principalKey])) {
+            return;
+        }
+
         $affiliate = app(AffiliateIdentityResolver::class)->find($affiliateId);
 
         abort_unless($affiliate instanceof NetworkAffiliate
             && $affiliate->ownerType === $user->getMorphClass()
             && (string) $affiliate->ownerId === (string) $user->getKey(), 403);
+
+        $this->verifiedPrincipals[$principalKey] = true;
     }
 
     /** @param array<string, int> $amounts */

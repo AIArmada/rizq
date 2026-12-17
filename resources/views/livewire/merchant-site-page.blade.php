@@ -127,7 +127,8 @@
 
         <div class="mt-5 grid gap-5 sm:grid-cols-2">
             <div><label class="field-label" for="settlement_locking_days">Default locking days</label><input id="settlement_locking_days" type="number" min="0" wire:model.blur="settlement_locking_days" class="form-input"></div>
-            <div><label class="field-label" for="settlement_budget_currency">Budget currency</label><input id="settlement_budget_currency" type="text" maxlength="3" wire:model.blur="settlement_budget_currency" class="form-input" placeholder="MYR"></div>
+            <div><label class="field-label" for="settlement_exposure_limit_minor">Postpaid exposure limit (minor)</label><input id="settlement_exposure_limit_minor" type="number" min="0" wire:model.blur="settlement_exposure_limit_minor" class="form-input" placeholder="Unlimited"></div>
+            <div><label class="field-label">Funding currency</label><p class="form-input">{{ $site->budget_currency ?? 'Set by first verified deposit' }}</p><p class="mt-1 text-[11px] text-[#668575]">Read-only. Established by the first verified funding deposit.</p></div>
             <div><label class="field-label" for="settlement_spend_cap_minor">Monthly spend cap (minor)</label><input id="settlement_spend_cap_minor" type="number" min="0" wire:model.blur="settlement_spend_cap_minor" class="form-input" placeholder="Unlimited"></div>
         </div>
         <label class="mt-4 flex items-center gap-2 text-sm text-[#587267]"><input type="checkbox" wire:model.blur="settlement_require_settled" class="h-4 w-4 rounded border-[#b9ccb9]"> Require settled conversions before payout</label>
