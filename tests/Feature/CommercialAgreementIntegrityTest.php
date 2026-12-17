@@ -998,9 +998,9 @@ test('full native agreement terms are visible before acceptance on dashboard mar
         'Base rate:', '15.00%', 'Fixed rate:', 'RM 5.00', 'Volume tier:',
         'RM 1,000.00', '20.00%', 'RM 5,000.00', '25.00%', 'Currency:', 'MYR',
         'Network fee:', '2.00%', 'Settlement operator:', 'Affiliate ledger',
-        'Network pays you', 'Payment terms:', 'immediate (0 days)',
-        'Effective from:', $startsAt->copy()->setTimezone(config('app.display_timezone'))->format('j M Y'),
-        'Expires:', $endsAt->copy()->setTimezone(config('app.display_timezone'))->format('j M Y'),
+        'Network pays you', 'Payment terms:', '0 days',
+        'Effective from:', $startsAt->copy()->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T'),
+        'Expires:', $endsAt->copy()->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T'),
         'Notes:', 'Launch terms',
     ];
 
@@ -1016,7 +1016,7 @@ test('full native agreement terms are visible before acceptance on dashboard mar
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
         ->assertSee('Private terms proposed for you');
 
-    foreach (['Base rate:', '15.00%', 'Fixed rate:', 'RM 5.00', 'Volume tier:', 'Affiliate ledger', 'Network pays you', 'immediate (0 days)', 'Launch terms'] as $term) {
+    foreach (['Base rate:', '15.00%', 'Fixed rate:', 'RM 5.00', 'Volume tier:', 'Affiliate ledger', 'Network pays you', '0 days', 'Launch terms'] as $term) {
         Livewire::actingAs($creator)
             ->test(MarketplaceOfferPage::class, ['offer' => (string) $offer->getKey()])
             ->assertSee($term);
@@ -1028,7 +1028,7 @@ test('full native agreement terms are visible before acceptance on dashboard mar
         ->assertSee('Volume tier:')
         ->assertSee('Affiliate ledger')
         ->assertSee('Network settles')
-        ->assertSee('immediate (0 days)');
+        ->assertSee('0 days');
 
     expect($agreement->fresh()->status)->toBe(AgreementStatus::Proposed);
 

@@ -108,7 +108,7 @@
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $agreement->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ app(\App\Services\AffiliateDashboardService::class)->agreementStatusLabel($agreement) }} · v{{ $agreement->version }}</p></div>
                     </div>
-                    <x-agreement-terms :agreement="$agreement" class="mt-3" />
+                    <x-agreement-terms :agreement="$agreement" :managed="$agreement->offer?->managed_program_id !== null" class="mt-3" />
                     @if($agreement->status->value === 'proposed')
                         <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves your current terms for this offer unchanged.</p>
                         <div class="mt-3 flex flex-wrap gap-2">

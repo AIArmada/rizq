@@ -292,7 +292,7 @@ final class AffiliateMarketplaceService
         $startsAt = $agreement->effectiveStart();
 
         if ($startsAt !== null) {
-            return 'Agreement accepted. Your agreed terms take effect on '.$startsAt->setTimezone(config('app.display_timezone'))->format('j M Y').'.';
+            return 'Agreement accepted. Your agreed terms take effect on '.$startsAt->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T').'.';
         }
 
         return 'Agreement accepted.';

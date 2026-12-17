@@ -290,7 +290,7 @@ final class AffiliateDashboardService
         }
 
         if ($agreement->starts_at !== null && $agreement->starts_at->isFuture()) {
-            return 'Agreed terms start '.$agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y');
+            return 'Agreed terms start '.$agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T');
         }
 
         return 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y') ?? '');
