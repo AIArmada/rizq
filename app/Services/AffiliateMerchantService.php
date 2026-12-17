@@ -23,7 +23,6 @@ use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RejectOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RenewOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RevokeOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\TerminateOfferAgreement;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
@@ -555,7 +554,7 @@ final class AffiliateMerchantService
                     CommercialAgreementAuthorizer::merchantReference($user),
                 );
             } catch (InvalidArgumentException $exception) {
-                if ($exception->getMessage() === 'Superseded commercial agreements cannot be terminated.') {
+                if (in_array($exception->getMessage(), ['Superseded commercial agreements cannot be terminated.', 'Only accepted commercial agreements can be terminated.'], true)) {
                     $fresh = AffiliateOfferAgreement::query()
                         ->withoutOwnerScope()
                         ->whereKey($agreement->getKey())
@@ -594,23 +593,21 @@ final class AffiliateMerchantService
             ->groupBy(fn (AffiliateOfferAgreement $version): string => (string) $version->affiliate_id);
 
         $presentation = app(AffiliateDashboardService::class);
-        $activeByAffiliate = [];
+        $asOf = CarbonImmutable::now();
 
         foreach ($agreements as $agreement) {
-            $affiliateId = (string) $agreement->affiliate_id;
-
-            if (! array_key_exists($affiliateId, $activeByAffiliate)) {
-                $activeByAffiliate[$affiliateId] = app(EnrollmentApi::class)->activeAgreementFor($offerId, $affiliateId);
-            }
-
-            $pairVersions = $versionsByAffiliate->get($affiliateId, collect());
-            $agreement->setAttribute('presentation_label', $presentation->agreementPresentationLabel($agreement, $activeByAffiliate[$affiliateId], $pairVersions));
-            $agreement->setAttribute('superseded_in_effect', $presentation->agreementSupersededInEffect($agreement, $pairVersions));
+            $pairVersions = $versionsByAffiliate->get((string) $agreement->affiliate_id, collect());
+            $agreement->setAttribute('presentation_label', $presentation->agreementPresentationLabel($agreement, $pairVersions, $asOf));
+            $agreement->setAttribute('superseded_in_effect', $presentation->agreementSupersededInEffect($agreement, $pairVersions, $asOf));
         }
     }
 
     private function assertAgreementTerminable(AffiliateOfferAgreement $agreement): void
     {
+        if ($agreement->status === AgreementStatus::Superseded) {
+            throw ValidationException::withMessages(['agreement' => 'This agreement has been superseded by a later version and can no longer be terminated.']);
+        }
+
         if ($agreement->status !== AgreementStatus::Accepted) {
             return;
         }

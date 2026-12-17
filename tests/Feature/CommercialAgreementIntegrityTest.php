@@ -1340,6 +1340,54 @@ test('cancelled-before-start successor leaves predecessor active while expired s
     expect($cancelledPrior->fresh()->status)->toBe(AgreementStatus::Terminated);
 });
 
+test('stored superseded agreements keep historical label and reject stale termination specifically', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'stored-superseded-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['name' => 'Stored Superseded Offer']);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    $this->actingAs($merchant);
+    $prior = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'stored-superseded-creator@example.com', ['network_fee_bp' => 100]);
+
+    $this->actingAs($creator);
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $prior->getKey());
+
+    $this->actingAs($merchant);
+    $successor = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'stored-superseded-creator@example.com', ['network_fee_bp' => 150]);
+
+    $this->actingAs($creator);
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $successor->getKey());
+
+    expect($prior->fresh()->status)->toBe(AgreementStatus::Superseded)
+        ->and($prior->fresh()->superseded_by_id)->toBe((string) $successor->getKey())
+        ->and($successor->fresh()->status)->toBe(AgreementStatus::Accepted);
+
+    $details = $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
+    $priorCard = $details['agreements']->getCollection()->firstWhere('id', $prior->getKey());
+    $successorCard = $details['agreements']->getCollection()->firstWhere('id', $successor->getKey());
+
+    expect($priorCard->getAttribute('presentation_label'))->toBe('Superseded')
+        ->and($successorCard->getAttribute('presentation_label'))->toBe('Active agreed terms');
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee('Superseded')
+        ->assertDontSee("terminateAgreement('{$prior->getKey()}')", false);
+
+    try {
+        $merchants->terminateAgreement($merchant, (string) $offer->getKey(), (string) $prior->getKey());
+        $this->fail('Terminating a stored superseded agreement should be rejected specifically.');
+    } catch (ValidationException $exception) {
+        expect($exception->validator->errors()->first('agreement'))->toBe('This agreement has been superseded by a later version and can no longer be terminated.');
+    }
+
+    expect($prior->fresh()->status)->toBe(AgreementStatus::Superseded);
+});
+
 test('signed merchant test events are isolated from financial obligations', function (): void {
     $merchant = User::factory()->create();
     $site = integritySite($merchant, [

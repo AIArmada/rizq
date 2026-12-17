@@ -12,7 +12,6 @@ use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
-use AIArmada\AffiliateNetwork\Features\Enrollment\Api\AgreementTerms;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
@@ -22,10 +21,8 @@ use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\ConfigureCreatorPostbac
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\DeleteCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackEndpoint;
-use AIArmada\AffiliateNetwork\Features\Sites\Api\SitesApi;
 use AIArmada\Affiliates\Features\Conversions\Api\BalanceReader;
 use AIArmada\CommerceSupport\Support\MoneyFormatter;
-use AIArmada\CommerceSupport\Support\OwnerContext;
 use AIArmada\Links\Models\LinkClick;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -169,7 +166,7 @@ final class AffiliateDashboardService
             ->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->whereIn('status', [AgreementStatus::Proposed, AgreementStatus::Accepted])
-            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name', 'managed_program_id', 'site_id'])])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name', 'managed_program_id'])])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'agreementsPage');
 
@@ -293,13 +290,13 @@ final class AffiliateDashboardService
      * before the later of now and its `starts_at` can no longer be
      * accepted, so surfaces must not present it as actionable.
      */
-    public function agreementAcceptanceExpired(AffiliateOfferAgreement $agreement): bool
+    public function agreementAcceptanceExpired(AffiliateOfferAgreement $agreement, ?CarbonImmutable $asOf = null): bool
     {
         if ($agreement->status !== AgreementStatus::Proposed || $agreement->ends_at === null) {
             return false;
         }
 
-        $now = CarbonImmutable::now();
+        $now = $asOf ?? CarbonImmutable::now();
         $effectiveStart = $agreement->starts_at !== null && $agreement->starts_at->gt($now) ? $agreement->starts_at : $now;
 
         return $agreement->ends_at->lte($effectiveStart);
@@ -315,16 +312,18 @@ final class AffiliateDashboardService
      *
      * @param  iterable<AffiliateOfferAgreement>  $pairVersions
      */
-    public function agreementSupersededInEffect(AffiliateOfferAgreement $agreement, iterable $pairVersions): bool
+    public function agreementSupersededInEffect(AffiliateOfferAgreement $agreement, iterable $pairVersions, ?CarbonImmutable $asOf = null): bool
     {
         if ($agreement->accepted_at === null) {
             return false;
         }
 
-        $now = CarbonImmutable::now();
+        $now = $asOf ?? CarbonImmutable::now();
 
         foreach ($pairVersions as $candidate) {
             if (! $candidate instanceof AffiliateOfferAgreement
+                || (string) $candidate->offer_id !== (string) $agreement->offer_id
+                || (string) $candidate->affiliate_id !== (string) $agreement->affiliate_id
                 || (int) $candidate->version <= (int) $agreement->version
                 || $candidate->accepted_at === null) {
                 continue;
@@ -343,18 +342,22 @@ final class AffiliateDashboardService
     }
 
     /**
-     * Presentation label derived from the authoritative native
-     * `activeAgreementFor` read plus batched successor facts for the
-     * same offer/affiliate pair. Stored status is never rewritten;
-     * scheduled, active, superseded, terminated, rejected, and ended
-     * presentations stay distinct.
+     * Presentation label derived only from batched successor facts
+     * for the exact offer/affiliate pair plus the native model
+     * predicates (`effectiveStart`, `isEffectiveAt`,
+     * `wasCancelledBeforeStart`) that native resolution uses.
+     * Stored status is never rewritten; scheduled, active,
+     * superseded, terminated, rejected, and ended presentations
+     * stay distinct.
      *
      * @param  iterable<AffiliateOfferAgreement>  $pairVersions
      */
-    public function agreementPresentationLabel(AffiliateOfferAgreement $agreement, ?AgreementTerms $activeTerms, iterable $pairVersions): string
+    public function agreementPresentationLabel(AffiliateOfferAgreement $agreement, iterable $pairVersions, ?CarbonImmutable $asOf = null): string
     {
+        $asOf ??= CarbonImmutable::now();
+
         if ($agreement->status === AgreementStatus::Proposed) {
-            return $this->agreementAcceptanceExpired($agreement) ? 'Expired proposal' : 'Awaiting your decision';
+            return $this->agreementAcceptanceExpired($agreement, $asOf) ? 'Expired proposal' : 'Awaiting your decision';
         }
 
         if ($agreement->status === AgreementStatus::Rejected) {
@@ -365,32 +368,31 @@ final class AffiliateDashboardService
             return 'Terminated';
         }
 
-        $effectiveStart = $agreement->effectiveStart();
-
-        if ($effectiveStart !== null && $effectiveStart->isFuture()) {
-            return 'Agreed terms start '.$effectiveStart->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T');
-        }
-
-        if ($this->agreementSupersededInEffect($agreement, $pairVersions)) {
+        if ($agreement->status === AgreementStatus::Superseded) {
             return 'Superseded';
         }
 
-        if ($agreement->isEffectiveAt(CarbonImmutable::now())) {
+        $effectiveStart = $agreement->effectiveStart();
+
+        if ($effectiveStart !== null && $effectiveStart->gt($asOf)) {
+            return 'Agreed terms start '.$effectiveStart->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T');
+        }
+
+        if ($this->agreementSupersededInEffect($agreement, $pairVersions, $asOf)) {
+            return 'Superseded';
+        }
+
+        if ($agreement->isEffectiveAt($asOf)) {
             return 'Active agreed terms';
         }
 
         return 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T') ?? '');
     }
 
-    public function agreementStatusLabel(AffiliateOfferAgreement $agreement): string
-    {
-        return $this->agreementPresentationLabel($agreement, null, []);
-    }
-
     /**
-     * Batch-load successor facts and the authoritative active terms
-     * per distinct offer so a page of agreements labels each version
-     * without per-row queries or history rewrites.
+     * One batched successor-facts query per page (grouped by offer
+     * for this affiliate) labels every version against a single
+     * captured as-of, without per-row queries or history rewrites.
      *
      * @param  Collection<int, AffiliateOfferAgreement>  $agreements
      */
@@ -408,30 +410,12 @@ final class AffiliateDashboardService
             ->get()
             ->groupBy(fn (AffiliateOfferAgreement $version): string => (string) $version->offer_id);
 
-        $activeByOffer = [];
-
-        foreach ($offerIds as $offerId) {
-            $offer = $agreements->first(fn (AffiliateOfferAgreement $item): bool => (string) $item->offer_id === (string) $offerId)?->offer;
-            $siteId = $offer?->site_id;
-
-            if ($siteId === null) {
-                continue;
-            }
-
-            $site = app(SitesApi::class)->findByIdUnscoped((string) $siteId);
-
-            if ($site === null) {
-                continue;
-            }
-
-            $owner = OwnerContext::fromTypeAndIdOrFail($site->ownerType, $site->ownerId);
-            $activeByOffer[(string) $offerId] = OwnerContext::withOwner($owner, fn (): ?AgreementTerms => app(EnrollmentApi::class)->activeAgreementFor((string) $offerId, $affiliateId));
-        }
+        $asOf = CarbonImmutable::now();
 
         foreach ($agreements as $agreement) {
             $pairVersions = $versionsByOffer->get((string) $agreement->offer_id, collect());
-            $agreement->setAttribute('presentation_label', $this->agreementPresentationLabel($agreement, $activeByOffer[(string) $agreement->offer_id] ?? null, $pairVersions));
-            $agreement->setAttribute('superseded_in_effect', $this->agreementSupersededInEffect($agreement, $pairVersions));
+            $agreement->setAttribute('presentation_label', $this->agreementPresentationLabel($agreement, $pairVersions, $asOf));
+            $agreement->setAttribute('superseded_in_effect', $this->agreementSupersededInEffect($agreement, $pairVersions, $asOf));
         }
     }
 
