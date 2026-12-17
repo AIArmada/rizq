@@ -40,6 +40,7 @@ use App\Services\CreatorIdentity;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -1386,6 +1387,113 @@ test('stored superseded agreements keep historical label and reject stale termin
     }
 
     expect($prior->fresh()->status)->toBe(AgreementStatus::Superseded);
+});
+
+test('dashboard agreement decoration keeps stable query counts as offer pairs grow', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'query-count-creator@example.com']);
+    $site = integritySite($merchant);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    $makePair = function (string $name) use ($merchant, $creator, $site, $merchants, $marketplace, $creatorAffiliateId): void {
+        $offer = integrityOffer($site, ['name' => $name]);
+        integrityCreatorId($creator);
+
+        $this->actingAs($merchant);
+        $versionOne = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'query-count-creator@example.com', ['network_fee_bp' => 100]);
+
+        $this->actingAs($creator);
+        $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $versionOne->getKey());
+
+        $this->actingAs($merchant);
+        $merchants->renewAgreement($merchant, (string) $offer->getKey(), (string) $versionOne->getKey());
+        $this->actingAs($creator);
+    };
+
+    $makePair('Query Count Offer One');
+    $makePair('Query Count Offer Two');
+
+    $dashboard = app(AffiliateDashboardService::class);
+    $this->actingAs($creator);
+    OwnerContext::withOwner($creator, fn () => $dashboard->paginateAgreements($creatorAffiliateId));
+
+    $measure = function () use ($creator, $creatorAffiliateId, $dashboard): int {
+        DB::enableQueryLog();
+
+        try {
+            DB::flushQueryLog();
+            $page = OwnerContext::withOwner($creator, fn () => $dashboard->paginateAgreements($creatorAffiliateId));
+            expect($page->getCollection())->not->toBeEmpty()
+                ->and($page->getCollection()->every(fn ($agreement): bool => is_string($agreement->getAttribute('presentation_label')) && $agreement->getAttribute('presentation_label') !== ''))->toBeTrue();
+
+            return count(DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+    };
+
+    $twoPairQueries = $measure();
+
+    $makePair('Query Count Offer Three');
+    $makePair('Query Count Offer Four');
+
+    $this->actingAs($creator);
+    expect($measure())->toBe($twoPairQueries);
+});
+
+test('merchant agreement decoration keeps stable query counts as versions grow', function (): void {
+    $merchant = User::factory()->create();
+    $creatorOne = User::factory()->create(['email' => 'merchant-count-one@example.com']);
+    $creatorTwo = User::factory()->create(['email' => 'merchant-count-two@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['name' => 'Merchant Count Offer']);
+    $creatorOneId = integrityCreatorId($creatorOne);
+    $creatorTwoId = integrityCreatorId($creatorTwo);
+    $merchants = app(AffiliateMerchantService::class);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    foreach ([[$creatorOne, $creatorOneId, 'merchant-count-one@example.com'], [$creatorTwo, $creatorTwoId, 'merchant-count-two@example.com']] as [$creator, $affiliateId, $email]) {
+        $this->actingAs($merchant);
+        $versionOne = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), $email, ['network_fee_bp' => 100]);
+
+        $this->actingAs($creator);
+        $marketplace->acceptTargetedAgreement($affiliateId, (string) $versionOne->getKey());
+
+        $this->actingAs($merchant);
+        $merchants->renewAgreement($merchant, (string) $offer->getKey(), (string) $versionOne->getKey());
+    }
+
+    $this->actingAs($merchant);
+    $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
+
+    $measure = function () use ($merchant, $offer, $merchants): int {
+        DB::enableQueryLog();
+
+        try {
+            DB::flushQueryLog();
+            $details = $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
+            expect($details['agreements']->getCollection())->not->toBeEmpty()
+                ->and($details['agreements']->getCollection()->every(fn ($agreement): bool => is_string($agreement->getAttribute('presentation_label')) && $agreement->getAttribute('presentation_label') !== ''))->toBeTrue();
+
+            return count(DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+    };
+
+    $twoVersionQueries = $measure();
+
+    foreach (['merchant-count-one@example.com', 'merchant-count-two@example.com'] as $email) {
+        $this->actingAs($merchant);
+        $merchants->proposeAgreement($merchant, (string) $offer->getKey(), $email, ['network_fee_bp' => 125]);
+    }
+
+    $this->actingAs($merchant);
+    expect($measure())->toBe($twoVersionQueries);
 });
 
 test('signed merchant test events are isolated from financial obligations', function (): void {
