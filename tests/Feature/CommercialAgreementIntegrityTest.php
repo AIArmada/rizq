@@ -1091,7 +1091,7 @@ test('expired proposals are labelled expired hide accept decline safely and stal
         ->create(['affiliate_id' => $boundaryAffiliateId, 'starts_at' => $boundaryStart, 'ends_at' => $boundaryStart]));
     $boundaryValid = OwnerContext::withOwner($merchant, fn (): AffiliateOfferAgreement => AffiliateOfferAgreementFactory::new()
         ->forOffer($publicOffer)
-        ->create(['affiliate_id' => $boundaryAffiliateId, 'starts_at' => $boundaryStart, 'ends_at' => $boundaryStart->addSecond()]));
+        ->create(['affiliate_id' => $boundaryAffiliateId, 'version' => 2, 'starts_at' => $boundaryStart, 'ends_at' => $boundaryStart->addSecond()]));
 
     expect($dashboardService->agreementAcceptanceExpired($boundaryExpired))->toBeTrue()
         ->and($dashboardService->agreementAcceptanceExpired($boundaryValid))->toBeFalse();
