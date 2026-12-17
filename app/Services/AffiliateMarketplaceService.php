@@ -251,6 +251,62 @@ final class AffiliateMarketplaceService
         ));
     }
 
+    /**
+     * Targeted dashboard review of an agreement addressed to this exact
+     * affiliate. Commercial agreement and offer enrollment are separate
+     * native concepts: a merchant may target terms to a creator who has
+     * no invitation, application, or offer access yet. This path
+     * deliberately does not resolve `accessibleOffer()` — it grants no
+     * private/unlisted offer visibility, application, or link creation,
+     * only the counterparty accept/reject of the targeted agreement
+     * under the native authorizer and the site owner's context.
+     */
+    public function acceptTargetedAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement
+    {
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId);
+        $offer = $this->targetedAgreementOffer($agreement);
+
+        return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->acceptOfferAgreement->execute(
+            (string) $agreement->getKey(),
+            CommercialAgreementAuthorizer::creatorReference($affiliateId),
+        ));
+    }
+
+    public function rejectTargetedAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement
+    {
+        $agreement = $this->creatorAgreement($affiliateId, $agreementId);
+        $offer = $this->targetedAgreementOffer($agreement);
+
+        return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->rejectOfferAgreement->execute(
+            (string) $agreement->getKey(),
+            CommercialAgreementAuthorizer::creatorReference($affiliateId),
+        ));
+    }
+
+    public function agreementAcceptanceMessage(AffiliateOfferAgreement $agreement): string
+    {
+        if ($agreement->isEffectiveAt(CarbonImmutable::now())) {
+            return 'Agreement accepted. Your agreed terms now apply to this offer.';
+        }
+
+        $startsAt = $agreement->effectiveStart();
+
+        if ($startsAt !== null) {
+            return 'Agreement accepted. Your agreed terms take effect on '.$startsAt->setTimezone(config('app.display_timezone'))->format('j M Y').'.';
+        }
+
+        return 'Agreement accepted.';
+    }
+
+    private function targetedAgreementOffer(AffiliateOfferAgreement $agreement): AffiliateOffer
+    {
+        $offer = AffiliateOffer::query()->withoutOwnerScope()->whereKey($agreement->offer_id)->first();
+
+        abort_unless($offer instanceof AffiliateOffer, 404);
+
+        return $offer;
+    }
+
     private function creatorAgreement(string $affiliateId, string $agreementId, ?string $expectedOfferId = null): AffiliateOfferAgreement
     {
         abort_unless($agreementId === mb_strtolower($agreementId) && Str::isUuid($agreementId), 404);

@@ -27,6 +27,7 @@ use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorCommercialSummaryQuery;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\CommerceSupport\Support\OwnerContext;
+use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\MarketplaceOfferPage;
 use App\Livewire\MerchantOfferPage;
 use App\Livewire\MerchantSitePage;
@@ -870,6 +871,94 @@ test('funding and health service paths require the trusted session principal', f
     } catch (HttpException $exception) {
         expect($exception->getStatusCode())->toBe(403);
     }
+});
+
+test('dashboard targeted review accepts private and unlisted proposals without granting offer access', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'targeted-creator@example.com']);
+    $stranger = User::factory()->create();
+    $site = integritySite($merchant);
+    $privateOffer = integrityOffer($site, ['name' => 'Private Targeted Offer', 'visibility' => 'private']);
+    $unlistedOffer = integrityOffer($site, ['name' => 'Unlisted Targeted Offer', 'visibility' => 'unlisted']);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+
+    $this->actingAs($merchant);
+    $privateAgreement = $merchants->proposeAgreement($merchant, (string) $privateOffer->getKey(), 'targeted-creator@example.com', ['rate_base_bp' => 1800, 'network_fee_bp' => 100]);
+    $unlistedAgreement = $merchants->proposeAgreement($merchant, (string) $unlistedOffer->getKey(), 'targeted-creator@example.com', ['network_fee_bp' => 150]);
+
+    Livewire::actingAs($stranger)
+        ->test(AffiliateDashboardPage::class)
+        ->call('acceptAgreement', (string) $privateAgreement->getKey())
+        ->assertSee('not available');
+
+    expect($privateAgreement->fresh()->status)->toBe(AgreementStatus::Proposed);
+
+    $this->actingAs($creator)->get(route('marketplace.offers.show', $privateOffer->getKey()))->assertNotFound();
+
+    Livewire::actingAs($creator)
+        ->test(AffiliateDashboardPage::class)
+        ->assertSee('Private Targeted Offer')
+        ->assertSee('Unlisted Targeted Offer')
+        ->assertSee('Awaiting your decision')
+        ->call('acceptAgreement', (string) $privateAgreement->getKey())
+        ->assertSee('Agreement accepted')
+        ->call('acceptAgreement', (string) $unlistedAgreement->getKey())
+        ->assertSee('Agreement accepted');
+
+    expect($privateAgreement->fresh()->status)->toBe(AgreementStatus::Accepted)
+        ->and($unlistedAgreement->fresh()->status)->toBe(AgreementStatus::Accepted);
+
+    $this->actingAs($creator)->get(route('marketplace.offers.show', $privateOffer->getKey()))->assertNotFound();
+
+    expect(AffiliateOfferApplication::query()->withoutOwnerScope()->where('affiliate_id', $creatorAffiliateId)->count())->toBe(0)
+        ->and(AffiliateOfferLink::query()->withoutOwnerScope()->where('affiliate_id', $creatorAffiliateId)->count())->toBe(0);
+});
+
+test('acceptance and decline messages reflect effective timing and surviving prior terms', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'wording-creator@example.com']);
+    $site = integritySite($merchant);
+    $futureOffer = integrityOffer($site, ['name' => 'Future Wording Offer']);
+    $renewalOffer = integrityOffer($site, ['name' => 'Renewal Wording Offer']);
+    integrityLink($futureOffer, $creator);
+    integrityLink($renewalOffer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    $this->actingAs($merchant);
+    $futureAgreement = $merchants->proposeAgreement($merchant, (string) $futureOffer->getKey(), 'wording-creator@example.com', [
+        'network_fee_bp' => 100,
+        'starts_at' => CarbonImmutable::now()->addDay()->toIso8601String(),
+    ]);
+    $priorAgreement = $merchants->proposeAgreement($merchant, (string) $renewalOffer->getKey(), 'wording-creator@example.com', ['network_fee_bp' => 150]);
+
+    $this->actingAs($creator);
+    app(AffiliateMarketplaceService::class)->acceptTargetedAgreement($creatorAffiliateId, (string) $priorAgreement->getKey());
+
+    $this->actingAs($merchant);
+    $renewalAgreement = $merchants->renewAgreement($merchant, (string) $renewalOffer->getKey(), (string) $priorAgreement->getKey());
+
+    $this->actingAs($creator);
+    Livewire::actingAs($creator)
+        ->test(AffiliateDashboardPage::class)
+        ->call('acceptAgreement', (string) $futureAgreement->getKey())
+        ->assertSee('take effect on')
+        ->assertDontSee('now apply')
+        ->call('rejectAgreement', (string) $renewalAgreement->getKey())
+        ->assertSee('Your current terms for this offer are unchanged')
+        ->assertDontSee('standard offer rate');
+
+    expect($futureAgreement->fresh()->status)->toBe(AgreementStatus::Accepted)
+        ->and($priorAgreement->fresh()->status)->toBe(AgreementStatus::Accepted)
+        ->and($renewalAgreement->fresh()->status)->toBe(AgreementStatus::Rejected);
+
+    $terms = $marketplace->agreementForOffer($creatorAffiliateId, (string) $renewalOffer->getKey());
+
+    expect($terms)->not->toBeNull()
+        ->and($terms->agreementId)->toBe((string) $priorAgreement->getKey())
+        ->and($terms->networkFeeBp)->toBe(150);
 });
 
 test('signed merchant test events are isolated from financial obligations', function (): void {

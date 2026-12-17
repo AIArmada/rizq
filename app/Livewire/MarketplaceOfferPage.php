@@ -100,8 +100,9 @@ final class MarketplaceOfferPage extends Component
         $this->resetFeedback();
 
         try {
-            app(AffiliateMarketplaceService::class)->acceptAgreement($this->affiliateId(), $agreementId, $this->invitationToken(), $this->offerId);
-            $this->message = 'Agreement accepted. Your agreed terms now apply to this offer.';
+            $marketplace = app(AffiliateMarketplaceService::class);
+            $agreement = $marketplace->acceptAgreement($this->affiliateId(), $agreementId, $this->invitationToken(), $this->offerId);
+            $this->message = $marketplace->agreementAcceptanceMessage($agreement);
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->error = ActionFailure::message($exception);
@@ -114,7 +115,7 @@ final class MarketplaceOfferPage extends Component
 
         try {
             app(AffiliateMarketplaceService::class)->rejectAgreement($this->affiliateId(), $agreementId, $this->invitationToken(), $this->offerId);
-            $this->message = 'Proposed terms declined. The standard offer rate still applies.';
+            $this->message = 'Proposed terms declined. Your current terms for this offer are unchanged.';
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->error = ActionFailure::message($exception);

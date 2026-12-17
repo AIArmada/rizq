@@ -66,6 +66,33 @@ final class AffiliateDashboardPage extends Component
         }
     }
 
+    public function acceptAgreement(string $agreementId): void
+    {
+        $this->resetFeedback();
+
+        try {
+            $marketplace = app(AffiliateMarketplaceService::class);
+            $agreement = $marketplace->acceptTargetedAgreement($this->affiliateId(), $agreementId);
+            $this->message = $marketplace->agreementAcceptanceMessage($agreement);
+            $this->error = null;
+        } catch (Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
+    public function rejectAgreement(string $agreementId): void
+    {
+        $this->resetFeedback();
+
+        try {
+            app(AffiliateMarketplaceService::class)->rejectTargetedAgreement($this->affiliateId(), $agreementId);
+            $this->message = 'Proposed terms declined. Your current terms for this offer are unchanged.';
+            $this->error = null;
+        } catch (Throwable $exception) {
+            $this->error = ActionFailure::message($exception);
+        }
+    }
+
     public function createOfferLink(string $offerId, AffiliateMarketplaceService $marketplace): void
     {
         $this->resetFeedback();

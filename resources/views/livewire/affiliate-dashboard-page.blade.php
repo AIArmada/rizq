@@ -111,7 +111,16 @@
                     </div>
                     @if($agreement->network_fee_bp !== null)<p class="mt-3 text-[11px] text-[#5c7a6c]">Your fee: {{ number_format($agreement->network_fee_bp / 100, 2) }}%</p>@endif
                     @if($agreement->ends_at)<p class="mt-1 text-[10px] text-[#668575]">Ends {{ $agreement->ends_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
-                    @if($agreement->status->value === 'proposed')<a href="{{ route('marketplace.offers.show', $agreement->offer_id) }}" class="mt-3 inline-block text-xs font-bold text-[#315f43] hover:underline">Review and respond ↗</a>@endif
+                    @if($agreement->status->value === 'proposed')
+                        <p class="mt-3 text-[11px] font-bold text-[#315f43]">{{ $agreement->settlement_responsibility->value === 'network' ? 'Network pays you' : 'Merchant pays you' }}@if($agreement->payment_terms_days > 0) · {{ $agreement->payment_terms_days }}-day payment terms @endif</p>
+                        @if($agreement->starts_at)<p class="mt-1 text-[11px] text-[#668575]">Effective {{ $agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y') }}</p>@endif
+                        @if($agreement->notes)<p class="mt-2 text-sm leading-6 text-[#5c7a6c]">{{ $agreement->notes }}</p>@endif
+                        <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves your current terms for this offer unchanged.</p>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <button wire:click="acceptAgreement('{{ $agreement->id }}')" class="lime-button">Accept terms <span>→</span></button>
+                            <button wire:click="rejectAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-4 py-2.5 text-xs font-bold text-[#8a2a2a]">Decline</button>
+                        </div>
+                    @endif
                 </div>
             @empty
                 <div class="rounded-2xl border border-dashed border-[#c7d9c3] p-6 text-sm text-[#5c7a6c]">No bespoke agreements yet. A merchant can propose private terms when your traffic performs.</div>
