@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
 use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\AssignOfferCoupon;
@@ -39,6 +38,7 @@ use AIArmada\AffiliateNetwork\Features\Sites\Actions\UpdateSite;
 use AIArmada\AffiliateNetwork\Features\Sites\Actions\VerifySiteByStrategy;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
 use AIArmada\Affiliates\Features\Identity\Api\AffiliateReferenceReader;
+use AIArmada\Affiliates\Features\Identity\Models\Affiliate;
 use AIArmada\CommerceSupport\Support\OwnerContext;
 use AIArmada\CommerceSupport\Support\OwnerScopeConfigFactory;
 use App\Models\User;
@@ -120,7 +120,6 @@ final class AffiliateMerchantService
         private readonly MerchantFundingSummaryQuery $fundingSummaries,
         private readonly AssignOfferCoupon $assignOfferCoupon,
         private readonly RevokeOfferCoupon $revokeOfferCoupon,
-        private readonly AffiliateIdentityResolver $identities,
     ) {}
 
     public function paginateSitesFor(User $user): LengthAwarePaginator
@@ -715,7 +714,7 @@ final class AffiliateMerchantService
     public function affiliateDirectory(iterable $affiliateIds): array
     {
         $ids = collect($affiliateIds)
-            ->filter(fn (mixed $id): bool => is_string($id) && $id !== '')
+            ->filter(fn (mixed $id): bool => is_string($id) && $id === mb_strtolower($id) && Str::isUuid($id))
             ->unique()
             ->values()
             ->all();
@@ -724,19 +723,40 @@ final class AffiliateMerchantService
             return [];
         }
 
+        $morphClass = (new User)->getMorphClass();
+
+        $affiliates = Affiliate::query()
+            ->withoutOwnerScope()
+            ->whereKey($ids)
+            ->get(['id', 'owner_type', 'owner_id']);
+
+        $ownerIds = $affiliates
+            ->filter(fn (Affiliate $affiliate): bool => $affiliate->owner_type === $morphClass
+                && is_string($affiliate->owner_id)
+                && $affiliate->owner_id === mb_strtolower($affiliate->owner_id)
+                && Str::isUuid($affiliate->owner_id))
+            ->pluck('owner_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($ownerIds === []) {
+            return [];
+        }
+
+        $usersById = User::query()
+            ->whereIn('id', $ownerIds)
+            ->whereNotNull('email_verified_at')
+            ->get()
+            ->keyBy(fn (User $user): string => (string) $user->getKey());
+
         $directory = [];
 
-        foreach ($ids as $id) {
-            $affiliate = $this->identities->find($id);
+        foreach ($affiliates as $affiliate) {
+            $owner = $usersById->get((string) ($affiliate->owner_id ?? ''));
 
-            if ($affiliate === null || $affiliate->ownerType !== (new User)->getMorphClass() || $affiliate->ownerId === null) {
-                continue;
-            }
-
-            $user = User::query()->whereKey($affiliate->ownerId)->whereNotNull('email_verified_at')->first();
-
-            if ($user instanceof User) {
-                $directory[$id] = $user;
+            if ($owner instanceof User) {
+                $directory[(string) $affiliate->getKey()] = $owner;
             }
         }
 

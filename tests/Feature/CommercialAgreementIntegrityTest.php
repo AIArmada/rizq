@@ -26,6 +26,7 @@ use AIArmada\AffiliateNetwork\Features\Ledger\Models\MerchantFundingReservation;
 use AIArmada\AffiliateNetwork\Features\Ledger\Models\NetworkConversionLeg;
 use AIArmada\AffiliateNetwork\Features\Ledger\Queries\CreatorCommercialSummaryQuery;
 use AIArmada\AffiliateNetwork\Features\Sites\Models\AffiliateSite;
+use AIArmada\Affiliates\Features\Identity\Models\Affiliate;
 use AIArmada\CommerceSupport\Support\OwnerContext;
 use App\Livewire\AffiliateDashboardPage;
 use App\Livewire\MarketplaceOfferPage;
@@ -1474,12 +1475,11 @@ test('merchant agreement decoration keeps stable query counts as affiliate pairs
     $this->actingAs($merchant);
     $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
 
-    // Count only agreements-table queries: offerDetailsFor also resolves
-    // the affiliate directory per distinct affiliate (pre-existing,
-    // unrelated loop), so a total-count assertion would conflate the
-    // two. The decoration itself must add no per-affiliate queries:
-    // the old per-pair activeAgreementFor read added one
-    // agreements-table query per distinct affiliate.
+    // Full offerDetailsFor query count on the same warmed service
+    // instance must stay stable while distinct affiliate pairs grow:
+    // agreement presentation decoration and the affiliate directory
+    // are both batched (one grouped versions query, one affiliates
+    // whereKey query, one verified-users whereIn query).
     $measure = function () use ($merchant, $offer, $merchants): array {
         DB::enableQueryLog();
 
@@ -1490,11 +1490,7 @@ test('merchant agreement decoration keeps stable query counts as affiliate pairs
             expect($collection)->not->toBeEmpty()
                 ->and($collection->every(fn ($agreement): bool => is_string($agreement->getAttribute('presentation_label')) && $agreement->getAttribute('presentation_label') !== ''))->toBeTrue();
 
-            $agreementQueries = collect(DB::getQueryLog())
-                ->filter(fn (array $entry): bool => str_contains($entry['query'], 'affiliate_network_offer_agreements'))
-                ->count();
-
-            return [$agreementQueries, $details['agreements']->total(), $collection->pluck('affiliate_id')->unique()->count()];
+            return [count(DB::getQueryLog()), $details['agreements']->total(), $collection->pluck('affiliate_id')->unique()->count()];
         } finally {
             DB::disableQueryLog();
             DB::flushQueryLog();
@@ -1513,6 +1509,34 @@ test('merchant agreement decoration keeps stable query counts as affiliate pairs
 
     expect($fourPairQueries)->toBe($twoPairQueries)
         ->and([$fourPairTotal, $fourPairAffiliates])->toBe([8, 4]);
+});
+
+test('affiliate directory batches lookups and excludes foreign unverified malformed and unknown records', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'directory-creator@example.com']);
+    $foreignCreator = User::factory()->create();
+    $unverifiedCreator = User::factory()->create();
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $foreignAffiliateId = integrityCreatorId($foreignCreator);
+    $unverifiedAffiliateId = integrityCreatorId($unverifiedCreator);
+
+    DB::table(config('affiliates.database.tables.affiliates', 'affiliates'))->where('id', $foreignAffiliateId)->update(['owner_type' => 'foreign-owner']);
+    User::query()->whereKey($unverifiedCreator->getKey())->update(['email_verified_at' => null]);
+
+    $this->actingAs($merchant);
+    $directory = app(AffiliateMerchantService::class)->affiliateDirectory([
+        $creatorAffiliateId,
+        $foreignAffiliateId,
+        $unverifiedAffiliateId,
+        'not-a-uuid',
+        Str::upper($creatorAffiliateId),
+        (string) Str::uuid(),
+        null,
+    ]);
+
+    expect(array_keys($directory))->toBe([$creatorAffiliateId])
+        ->and($directory[$creatorAffiliateId])->toBeInstanceOf(User::class)
+        ->and($directory[$creatorAffiliateId]->email)->toBe('directory-creator@example.com');
 });
 
 test('signed merchant test events are isolated from financial obligations', function (): void {
