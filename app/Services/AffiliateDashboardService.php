@@ -279,10 +279,29 @@ final class AffiliateDashboardService
         abort_unless(app(AffiliateIdentityResolver::class)->findAccessible($affiliateId) instanceof NetworkAffiliate, 403);
     }
 
+    /**
+     * Presentation mirror of the native acceptance time window only:
+     * native `AcceptOfferAgreement` remains the ultimate authority
+     * inside its transaction. A proposal whose `ends_at` is at or
+     * before the later of now and its `starts_at` can no longer be
+     * accepted, so surfaces must not present it as actionable.
+     */
+    public function agreementAcceptanceExpired(AffiliateOfferAgreement $agreement): bool
+    {
+        if ($agreement->status !== AgreementStatus::Proposed || $agreement->ends_at === null) {
+            return false;
+        }
+
+        $now = CarbonImmutable::now();
+        $effectiveStart = $agreement->starts_at !== null && $agreement->starts_at->gt($now) ? $agreement->starts_at : $now;
+
+        return $agreement->ends_at->lte($effectiveStart);
+    }
+
     public function agreementStatusLabel(AffiliateOfferAgreement $agreement): string
     {
         if ($agreement->status === AgreementStatus::Proposed) {
-            return 'Awaiting your decision';
+            return $this->agreementAcceptanceExpired($agreement) ? 'Expired proposal' : 'Awaiting your decision';
         }
 
         if ($agreement->isEffectiveAt(CarbonImmutable::now())) {
@@ -293,7 +312,7 @@ final class AffiliateDashboardService
             return 'Agreed terms start '.$agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T');
         }
 
-        return 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y') ?? '');
+        return 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T') ?? '');
     }
 
     private function assertAffiliatePrincipal(string $affiliateId): void

@@ -47,6 +47,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use RuntimeException;
 
 final class AffiliateMarketplaceService
@@ -234,10 +236,7 @@ final class AffiliateMarketplaceService
         $agreement = $this->creatorAgreement($affiliateId, $agreementId, $expectedOfferId);
         $offer = $this->accessibleOffer((string) $agreement->offer_id, $affiliateId, $invitationToken);
 
-        return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->acceptOfferAgreement->execute(
-            (string) $agreement->getKey(),
-            CommercialAgreementAuthorizer::creatorReference($affiliateId),
-        ));
+        return $this->executeAgreementAcceptance($affiliateId, $agreement, $offer);
     }
 
     public function rejectAgreement(string $affiliateId, string $agreementId, ?string $invitationToken = null, ?string $expectedOfferId = null): AffiliateOfferAgreement
@@ -266,10 +265,46 @@ final class AffiliateMarketplaceService
         $agreement = $this->creatorAgreement($affiliateId, $agreementId);
         $offer = $this->targetedAgreementOffer($agreement);
 
-        return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->acceptOfferAgreement->execute(
-            (string) $agreement->getKey(),
-            CommercialAgreementAuthorizer::creatorReference($affiliateId),
-        ));
+        return $this->executeAgreementAcceptance($affiliateId, $agreement, $offer);
+    }
+
+    /**
+     * Native acceptance stays the ultimate authority under its
+     * transaction. The pre-flight expiry check and the exact-message
+     * race conversion only turn the native expired rejection into a
+     * safe, specific validation message after principal/target lookup;
+     * every other failure propagates untouched.
+     */
+    private function executeAgreementAcceptance(string $affiliateId, AffiliateOfferAgreement $agreement, AffiliateOffer $offer): AffiliateOfferAgreement
+    {
+        $this->assertAgreementAcceptable($agreement);
+
+        try {
+            return $this->withOfferOwner($offer, fn (): AffiliateOfferAgreement => $this->acceptOfferAgreement->execute(
+                (string) $agreement->getKey(),
+                CommercialAgreementAuthorizer::creatorReference($affiliateId),
+            ));
+        } catch (InvalidArgumentException $exception) {
+            if ($exception->getMessage() === 'Expired commercial agreements cannot be accepted.') {
+                $fresh = AffiliateOfferAgreement::query()
+                    ->withoutOwnerScope()
+                    ->whereKey($agreement->getKey())
+                    ->first();
+
+                if ($fresh instanceof AffiliateOfferAgreement) {
+                    $this->assertAgreementAcceptable($fresh);
+                }
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function assertAgreementAcceptable(AffiliateOfferAgreement $agreement): void
+    {
+        if (app(AffiliateDashboardService::class)->agreementAcceptanceExpired($agreement)) {
+            throw ValidationException::withMessages(['agreement' => 'These proposed terms have expired and can no longer be accepted.']);
+        }
     }
 
     public function rejectTargetedAgreement(string $affiliateId, string $agreementId): AffiliateOfferAgreement

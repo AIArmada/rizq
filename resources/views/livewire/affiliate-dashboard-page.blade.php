@@ -112,7 +112,9 @@
                     @if($agreement->status->value === 'proposed')
                         <p class="mt-2 text-[11px] text-[#668575]">These terms have no effect until you accept them. Declining leaves your current terms for this offer unchanged.</p>
                         <div class="mt-3 flex flex-wrap gap-2">
-                            <button wire:click="acceptAgreement('{{ $agreement->id }}')" class="lime-button">Accept terms <span>→</span></button>
+                            @unless(app(\App\Services\AffiliateDashboardService::class)->agreementAcceptanceExpired($agreement))
+                                <button wire:click="acceptAgreement('{{ $agreement->id }}')" class="lime-button">Accept terms <span>→</span></button>
+                            @endunless
                             <button wire:click="rejectAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-4 py-2.5 text-xs font-bold text-[#8a2a2a]">Decline</button>
                         </div>
                     @endif

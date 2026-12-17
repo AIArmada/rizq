@@ -347,12 +347,16 @@ final class MerchantOfferPage extends Component
                 'notes' => $this->agreement_notes !== '' ? $this->agreement_notes : null,
             ], static fn (mixed $value): bool => $value !== null && $value !== '');
 
-            $merchants->proposeAgreement(Auth::user(), $this->offerId, $this->agreement_affiliate_email, $terms);
+            $agreement = $merchants->proposeAgreement(Auth::user(), $this->offerId, $this->agreement_affiliate_email, $terms);
 
             $this->reset(['agreement_affiliate_email', 'agreement_rate_base_bp', 'agreement_rate_fixed_minor', 'agreement_network_fee_bp', 'agreement_payment_terms_days', 'agreement_starts_at', 'agreement_ends_at', 'agreement_notes']);
             $this->agreement_settlement_responsibility = 'merchant';
             $this->resetPage('agreementsPage');
-            $this->message = 'Agreement terms proposed. They take effect once the creator accepts.';
+            $this->message = app(AffiliateDashboardService::class)->agreementAcceptanceExpired($agreement)
+                ? 'Agreement terms proposed. These terms have already expired and cannot be accepted.'
+                : ($agreement->starts_at !== null && $agreement->starts_at->isFuture()
+                    ? 'Agreement terms proposed. They take effect no earlier than '.$agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T').' and only after the creator accepts.'
+                    : 'Agreement terms proposed. They take effect once the creator accepts.');
             $this->error = null;
         } catch (\Throwable $exception) {
             $this->error = ActionFailure::message($exception);

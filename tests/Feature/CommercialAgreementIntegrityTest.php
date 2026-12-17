@@ -1072,6 +1072,107 @@ test('managed agreement terms explicitly show program-managed rates with no over
         ->assertDontSee('inherits the offer rate');
 });
 
+test('expired proposals are labelled expired hide accept decline safely and stale accepts fail specifically', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'expired-creator@example.com']);
+    $boundaryCreator = User::factory()->create();
+    $site = integritySite($merchant);
+    $publicOffer = integrityOffer($site, ['name' => 'Expiring Public Offer']);
+    $privateOffer = integrityOffer($site, ['name' => 'Expiring Private Offer', 'visibility' => 'private']);
+    integrityLink($publicOffer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $boundaryAffiliateId = integrityCreatorId($boundaryCreator);
+    $merchants = app(AffiliateMerchantService::class);
+    $dashboardService = app(AffiliateDashboardService::class);
+
+    $boundaryStart = CarbonImmutable::now()->addDay()->setTime(9, 0);
+    $boundaryExpired = OwnerContext::withOwner($merchant, fn (): AffiliateOfferAgreement => AffiliateOfferAgreementFactory::new()
+        ->forOffer($publicOffer)
+        ->create(['affiliate_id' => $boundaryAffiliateId, 'starts_at' => $boundaryStart, 'ends_at' => $boundaryStart]));
+    $boundaryValid = OwnerContext::withOwner($merchant, fn (): AffiliateOfferAgreement => AffiliateOfferAgreementFactory::new()
+        ->forOffer($publicOffer)
+        ->create(['affiliate_id' => $boundaryAffiliateId, 'starts_at' => $boundaryStart, 'ends_at' => $boundaryStart->addSecond()]));
+
+    expect($dashboardService->agreementAcceptanceExpired($boundaryExpired))->toBeTrue()
+        ->and($dashboardService->agreementAcceptanceExpired($boundaryValid))->toBeFalse();
+
+    $expiresSoon = CarbonImmutable::now()->addHours(2)->toIso8601String();
+
+    $this->actingAs($merchant);
+    $publicAgreement = $merchants->proposeAgreement($merchant, (string) $publicOffer->getKey(), 'expired-creator@example.com', ['network_fee_bp' => 100, 'ends_at' => $expiresSoon]);
+    $publicRenewal = $merchants->proposeAgreement($merchant, (string) $publicOffer->getKey(), 'expired-creator@example.com', ['network_fee_bp' => 150, 'ends_at' => $expiresSoon]);
+    $privateAgreement = $merchants->proposeAgreement($merchant, (string) $privateOffer->getKey(), 'expired-creator@example.com', ['network_fee_bp' => 100, 'ends_at' => $expiresSoon]);
+
+    $this->travel(3)->hours();
+
+    $this->actingAs($creator)->get('/affiliate')
+        ->assertOk()
+        ->assertSee('Expired proposal')
+        ->assertSee('can no longer be accepted')
+        ->assertDontSee('Accept terms');
+
+    Livewire::actingAs($creator)
+        ->test(AffiliateDashboardPage::class)
+        ->call('acceptAgreement', (string) $publicAgreement->getKey())
+        ->assertSee('have expired and can no longer be accepted');
+
+    expect($publicAgreement->fresh()->status)->toBe(AgreementStatus::Proposed);
+
+    Livewire::actingAs($creator)
+        ->test(MarketplaceOfferPage::class, ['offer' => (string) $publicOffer->getKey()])
+        ->assertSee('can no longer be accepted')
+        ->assertDontSee('Accept these terms')
+        ->call('rejectAgreement', (string) $publicRenewal->getKey())
+        ->assertSee('Your current terms for this offer are unchanged');
+
+    expect($publicRenewal->fresh()->status)->toBe(AgreementStatus::Rejected);
+
+    Livewire::actingAs($creator)
+        ->test(AffiliateDashboardPage::class)
+        ->call('rejectAgreement', (string) $privateAgreement->getKey())
+        ->assertSee('Your current terms for this offer are unchanged');
+
+    expect($privateAgreement->fresh()->status)->toBe(AgreementStatus::Rejected);
+
+    $this->actingAs($creator)->get(route('marketplace.offers.show', $privateOffer->getKey()))->assertNotFound();
+
+    expect($creatorAffiliateId)->not->toBeEmpty();
+});
+
+test('merchant proposal feedback reflects future starts and already-expired terms', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'merchant-message-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site);
+    integrityCreatorId($creator);
+    $this->actingAs($merchant);
+
+    $startsAt = CarbonImmutable::now(config('app.display_timezone'))->addDay()->setTime(9, 0);
+    $endsAt = $startsAt->addDays(30)->setTime(18, 0);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->set('agreement_affiliate_email', 'merchant-message-creator@example.com')
+        ->set('agreement_starts_at', $startsAt->format('Y-m-d\TH:i'))
+        ->set('agreement_ends_at', $endsAt->format('Y-m-d\TH:i'))
+        ->call('proposeAgreement')
+        ->assertSee('Agreement terms proposed. They take effect no earlier than')
+        ->assertSee($startsAt->format('j M Y, H:i T'));
+
+    $pastStart = CarbonImmutable::now(config('app.display_timezone'))->subDay()->setTime(9, 0);
+    $pastEnd = $pastStart->setTime(18, 0);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->set('agreement_affiliate_email', 'merchant-message-creator@example.com')
+        ->set('agreement_starts_at', $pastStart->format('Y-m-d\TH:i'))
+        ->set('agreement_ends_at', $pastEnd->format('Y-m-d\TH:i'))
+        ->call('proposeAgreement')
+        ->assertSee('Agreement terms proposed. These terms have already expired and cannot be accepted.');
+
+    expect(AffiliateOfferAgreement::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->where('status', AgreementStatus::Proposed)->count())->toBe(2);
+});
+
 test('signed merchant test events are isolated from financial obligations', function (): void {
     $merchant = User::factory()->create();
     $site = integritySite($merchant, [

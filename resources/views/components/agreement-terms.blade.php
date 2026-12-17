@@ -5,6 +5,7 @@
     $volumeTiers = $terms->volumeTiers ?? [];
     $notes = $agreement->notes;
     $statusValue = $agreement->status->value;
+    $acceptanceExpired = app(\App\Services\AffiliateDashboardService::class)->agreementAcceptanceExpired($agreement);
     $operatorLabel = match ($terms->settlementOperator) {
         \AIArmada\AffiliateNetwork\Data\PayoutOperator::AffiliateLedger => 'Affiliate ledger',
         \AIArmada\AffiliateNetwork\Data\PayoutOperator::HostManual => 'Merchant-reported (host manual)',
@@ -65,6 +66,9 @@
         @endif
         @if($terms->endsAt !== null)
             <li><span class="font-bold text-[#315f43]">Expires:</span> {{ $formatBound($terms->endsAt) }}</li>
+        @endif
+        @if($acceptanceExpired)
+            <li><span class="font-bold text-[#315f43]">Acceptance:</span> expired — these proposed terms can no longer be accepted</li>
         @endif
         @if(is_string($notes) && trim($notes) !== '')
             <li><span class="font-bold text-[#315f43]">Notes:</span> {{ $notes }}</li>
