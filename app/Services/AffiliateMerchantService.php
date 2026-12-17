@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use AIArmada\AffiliateNetwork\Contracts\AffiliateIdentityResolver;
+use AIArmada\AffiliateNetwork\Data\AgreementStatus;
 use AIArmada\AffiliateNetwork\Data\ApplicationStatus;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\AssignOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Actions\RevokeOfferCoupon;
@@ -22,6 +23,7 @@ use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RejectOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RenewOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\RevokeOfferInvitation;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Actions\TerminateOfferAgreement;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferInvitation;
@@ -48,6 +50,8 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * Merchant self-service portal backend.
@@ -271,6 +275,8 @@ final class AffiliateMerchantService
                 ->latest()->orderBy('id')->paginate(24, pageName: 'invitationsPage');
             $agreements = AffiliateOfferAgreement::query()->where('offer_id', $offerId)
                 ->latest()->orderBy('id')->paginate(24, pageName: 'agreementsPage');
+
+            $this->decorateMerchantAgreementPresentation($agreements->getCollection(), (string) $offer->getKey());
             $coupons = AffiliateOfferCoupon::query()->where('offer_id', $offerId)
                 ->latest()->orderBy('id')->paginate(24, pageName: 'couponsPage');
 
@@ -538,13 +544,86 @@ final class AffiliateMerchantService
     {
         return $this->asMerchant($user, function () use ($user, $offerId, $agreementId, $reason): AffiliateOfferAgreement {
             $offer = $this->offerFor($user, $offerId);
+            $agreement = $this->agreementForOffer($offer, $agreementId);
 
-            return $this->terminateOfferAgreement->execute(
-                (string) $this->agreementForOffer($offer, $agreementId)->getKey(),
-                $reason,
-                CommercialAgreementAuthorizer::merchantReference($user),
-            );
+            $this->assertAgreementTerminable($agreement);
+
+            try {
+                return $this->terminateOfferAgreement->execute(
+                    (string) $agreement->getKey(),
+                    $reason,
+                    CommercialAgreementAuthorizer::merchantReference($user),
+                );
+            } catch (InvalidArgumentException $exception) {
+                if ($exception->getMessage() === 'Superseded commercial agreements cannot be terminated.') {
+                    $fresh = AffiliateOfferAgreement::query()
+                        ->withoutOwnerScope()
+                        ->whereKey($agreement->getKey())
+                        ->first();
+
+                    if ($fresh instanceof AffiliateOfferAgreement) {
+                        $this->assertAgreementTerminable($fresh);
+                    }
+                }
+
+                throw $exception;
+            }
         });
+    }
+
+    /**
+     * Batch successor facts per affiliate pair and label each version
+     * from the authoritative native active-terms read. Stored status
+     * is never rewritten; the presentation distinguishes scheduled,
+     * active, superseded-in-effect, terminated, and rejected versions.
+     *
+     * @param  Collection<int, AffiliateOfferAgreement>  $agreements
+     */
+    private function decorateMerchantAgreementPresentation(Collection $agreements, string $offerId): void
+    {
+        if ($agreements->isEmpty()) {
+            return;
+        }
+
+        $affiliateIds = $agreements->pluck('affiliate_id')->filter(fn (mixed $id): bool => is_string($id) && $id !== '')->unique()->values();
+        $versionsByAffiliate = AffiliateOfferAgreement::query()
+            ->withoutOwnerScope()
+            ->where('offer_id', $offerId)
+            ->whereIn('affiliate_id', $affiliateIds->all())
+            ->get()
+            ->groupBy(fn (AffiliateOfferAgreement $version): string => (string) $version->affiliate_id);
+
+        $presentation = app(AffiliateDashboardService::class);
+        $activeByAffiliate = [];
+
+        foreach ($agreements as $agreement) {
+            $affiliateId = (string) $agreement->affiliate_id;
+
+            if (! array_key_exists($affiliateId, $activeByAffiliate)) {
+                $activeByAffiliate[$affiliateId] = app(EnrollmentApi::class)->activeAgreementFor($offerId, $affiliateId);
+            }
+
+            $pairVersions = $versionsByAffiliate->get($affiliateId, collect());
+            $agreement->setAttribute('presentation_label', $presentation->agreementPresentationLabel($agreement, $activeByAffiliate[$affiliateId], $pairVersions));
+            $agreement->setAttribute('superseded_in_effect', $presentation->agreementSupersededInEffect($agreement, $pairVersions));
+        }
+    }
+
+    private function assertAgreementTerminable(AffiliateOfferAgreement $agreement): void
+    {
+        if ($agreement->status !== AgreementStatus::Accepted) {
+            return;
+        }
+
+        $pairVersions = AffiliateOfferAgreement::query()
+            ->withoutOwnerScope()
+            ->where('offer_id', $agreement->offer_id)
+            ->where('affiliate_id', $agreement->affiliate_id)
+            ->get();
+
+        if (app(AffiliateDashboardService::class)->agreementSupersededInEffect($agreement, $pairVersions)) {
+            throw ValidationException::withMessages(['agreement' => 'This agreement has been superseded by a later version and can no longer be terminated.']);
+        }
     }
 
     /**

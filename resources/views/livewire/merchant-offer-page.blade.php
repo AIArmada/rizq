@@ -222,18 +222,24 @@
                         <div>
                             @php
                                 $affiliate = $affiliates[(string) $agreement->affiliate_id] ?? null;
+                                $agreementLabel = $agreement->presentation_label ?? $agreement->status->value;
+                                $agreementBadgeClass = in_array($agreementLabel, ['Active agreed terms', 'accepted'], true)
+                                    ? 'bg-[#e5f5c8] text-[#315f43]'
+                                    : (in_array($agreementLabel, ['Awaiting your decision', 'proposed'], true)
+                                        ? 'bg-[#fdf3d7] text-[#8a6d1a]'
+                                        : 'bg-[#f1f5ed] text-[#5c7a6c]');
                             @endphp
                             <h3 class="font-bold">{{ $affiliate?->name ?? 'Affiliate' }}</h3>
                             <p class="mt-1 text-xs text-[#5c7a6c]">{{ $affiliate?->email }}</p>
                         </div>
-                        <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $agreement->status->value === 'accepted' ? 'bg-[#e5f5c8] text-[#315f43]' : ($agreement->status->value === 'proposed' ? 'bg-[#fdf3d7] text-[#8a6d1a]' : 'bg-[#f1f5ed] text-[#5c7a6c]') }}">{{ $agreement->status->value }} · v{{ $agreement->version }}</span>
+                        <span class="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider {{ $agreementBadgeClass }}">{{ $agreementLabel }} · v{{ $agreement->version }}</span>
                     </div>
                     <x-agreement-terms :agreement="$agreement" audience="merchant" :managed="$offer->managed_program_id !== null" class="mt-3" />
                     <div class="mt-4 flex flex-wrap items-center gap-2">
                         @if($agreement->status->value === 'proposed')
                             <button wire:click="withdrawAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#8a2a2a]">Withdraw proposal</button>
                         @endif
-                        @if($agreement->status->value === 'accepted')
+                        @if($agreement->status->value === 'accepted' && ! ($agreement->superseded_in_effect ?? false))
                             <input type="text" wire:model.blur="agreement_termination_reason" class="form-input max-w-56" placeholder="Termination reason (optional)">
                             <button wire:click="terminateAgreement('{{ $agreement->id }}')" class="rounded-full border border-[#c7d9c3] px-3.5 py-2 text-[10px] font-bold text-[#8a2a2a]">Terminate</button>
                         @endif

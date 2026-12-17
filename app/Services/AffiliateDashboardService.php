@@ -12,6 +12,7 @@ use AIArmada\AffiliateNetwork\Data\NetworkAffiliate;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferCoupon;
 use AIArmada\AffiliateNetwork\Features\Attribution\Models\AffiliateOfferLink;
 use AIArmada\AffiliateNetwork\Features\Catalog\Models\AffiliateOffer;
+use AIArmada\AffiliateNetwork\Features\Enrollment\Api\AgreementTerms;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Api\EnrollmentApi;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferAgreement;
 use AIArmada\AffiliateNetwork\Features\Enrollment\Models\AffiliateOfferApplication;
@@ -21,8 +22,10 @@ use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\ConfigureCreatorPostbac
 use AIArmada\AffiliateNetwork\Features\Postbacks\Actions\DeleteCreatorPostback;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackDelivery;
 use AIArmada\AffiliateNetwork\Features\Postbacks\Models\CreatorPostbackEndpoint;
+use AIArmada\AffiliateNetwork\Features\Sites\Api\SitesApi;
 use AIArmada\Affiliates\Features\Conversions\Api\BalanceReader;
 use AIArmada\CommerceSupport\Support\MoneyFormatter;
+use AIArmada\CommerceSupport\Support\OwnerContext;
 use AIArmada\Links\Models\LinkClick;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -162,13 +165,17 @@ final class AffiliateDashboardService
         $this->assertAffiliatePrincipal($affiliateId);
         $this->assertCreatorAccess($affiliateId);
 
-        return AffiliateOfferAgreement::query()
+        $agreements = AffiliateOfferAgreement::query()
             ->withoutOwnerScope()
             ->where('affiliate_id', $affiliateId)
             ->whereIn('status', [AgreementStatus::Proposed, AgreementStatus::Accepted])
-            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name', 'managed_program_id'])])
+            ->with(['offer' => fn ($query) => $query->withoutOwnerScope()->select(['id', 'name', 'managed_program_id', 'site_id'])])
             ->latest()->orderBy('id')
             ->paginate(12, pageName: 'agreementsPage');
+
+        $this->decorateAgreementPresentation($agreements->getCollection(), $affiliateId);
+
+        return $agreements;
     }
 
     public function paginatePostbackEndpoints(string $affiliateId): LengthAwarePaginator
@@ -298,21 +305,134 @@ final class AffiliateDashboardService
         return $agreement->ends_at->lte($effectiveStart);
     }
 
-    public function agreementStatusLabel(AffiliateOfferAgreement $agreement): string
+    /**
+     * Whether any later accepted version of the same offer/affiliate
+     * pair is already in effect. Mirrors the native resolution and
+     * termination predicates over successor facts only: every later
+     * accepted version counts (not just the immediate successor),
+     * cancelled-before-start versions are skipped, and an ended
+     * successor still supersedes (it never resurrects its predecessor).
+     *
+     * @param  iterable<AffiliateOfferAgreement>  $pairVersions
+     */
+    public function agreementSupersededInEffect(AffiliateOfferAgreement $agreement, iterable $pairVersions): bool
+    {
+        if ($agreement->accepted_at === null) {
+            return false;
+        }
+
+        $now = CarbonImmutable::now();
+
+        foreach ($pairVersions as $candidate) {
+            if (! $candidate instanceof AffiliateOfferAgreement
+                || (int) $candidate->version <= (int) $agreement->version
+                || $candidate->accepted_at === null) {
+                continue;
+            }
+
+            $start = $candidate->effectiveStart();
+
+            if ($start === null || $start->gt($now) || $candidate->wasCancelledBeforeStart()) {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Presentation label derived from the authoritative native
+     * `activeAgreementFor` read plus batched successor facts for the
+     * same offer/affiliate pair. Stored status is never rewritten;
+     * scheduled, active, superseded, terminated, rejected, and ended
+     * presentations stay distinct.
+     *
+     * @param  iterable<AffiliateOfferAgreement>  $pairVersions
+     */
+    public function agreementPresentationLabel(AffiliateOfferAgreement $agreement, ?AgreementTerms $activeTerms, iterable $pairVersions): string
     {
         if ($agreement->status === AgreementStatus::Proposed) {
             return $this->agreementAcceptanceExpired($agreement) ? 'Expired proposal' : 'Awaiting your decision';
+        }
+
+        if ($agreement->status === AgreementStatus::Rejected) {
+            return 'Rejected';
+        }
+
+        if ($agreement->status === AgreementStatus::Terminated) {
+            return 'Terminated';
+        }
+
+        $effectiveStart = $agreement->effectiveStart();
+
+        if ($effectiveStart !== null && $effectiveStart->isFuture()) {
+            return 'Agreed terms start '.$effectiveStart->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T');
+        }
+
+        if ($this->agreementSupersededInEffect($agreement, $pairVersions)) {
+            return 'Superseded';
         }
 
         if ($agreement->isEffectiveAt(CarbonImmutable::now())) {
             return 'Active agreed terms';
         }
 
-        if ($agreement->starts_at !== null && $agreement->starts_at->isFuture()) {
-            return 'Agreed terms start '.$agreement->starts_at->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T');
+        return 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T') ?? '');
+    }
+
+    public function agreementStatusLabel(AffiliateOfferAgreement $agreement): string
+    {
+        return $this->agreementPresentationLabel($agreement, null, []);
+    }
+
+    /**
+     * Batch-load successor facts and the authoritative active terms
+     * per distinct offer so a page of agreements labels each version
+     * without per-row queries or history rewrites.
+     *
+     * @param  Collection<int, AffiliateOfferAgreement>  $agreements
+     */
+    private function decorateAgreementPresentation(Collection $agreements, string $affiliateId): void
+    {
+        if ($agreements->isEmpty()) {
+            return;
         }
 
-        return 'Agreed terms ended '.($agreement->ends_at?->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T') ?? '');
+        $offerIds = $agreements->pluck('offer_id')->unique()->values();
+        $versionsByOffer = AffiliateOfferAgreement::query()
+            ->withoutOwnerScope()
+            ->where('affiliate_id', $affiliateId)
+            ->whereIn('offer_id', $offerIds->all())
+            ->get()
+            ->groupBy(fn (AffiliateOfferAgreement $version): string => (string) $version->offer_id);
+
+        $activeByOffer = [];
+
+        foreach ($offerIds as $offerId) {
+            $offer = $agreements->first(fn (AffiliateOfferAgreement $item): bool => (string) $item->offer_id === (string) $offerId)?->offer;
+            $siteId = $offer?->site_id;
+
+            if ($siteId === null) {
+                continue;
+            }
+
+            $site = app(SitesApi::class)->findByIdUnscoped((string) $siteId);
+
+            if ($site === null) {
+                continue;
+            }
+
+            $owner = OwnerContext::fromTypeAndIdOrFail($site->ownerType, $site->ownerId);
+            $activeByOffer[(string) $offerId] = OwnerContext::withOwner($owner, fn (): ?AgreementTerms => app(EnrollmentApi::class)->activeAgreementFor((string) $offerId, $affiliateId));
+        }
+
+        foreach ($agreements as $agreement) {
+            $pairVersions = $versionsByOffer->get((string) $agreement->offer_id, collect());
+            $agreement->setAttribute('presentation_label', $this->agreementPresentationLabel($agreement, $activeByOffer[(string) $agreement->offer_id] ?? null, $pairVersions));
+            $agreement->setAttribute('superseded_in_effect', $this->agreementSupersededInEffect($agreement, $pairVersions));
+        }
     }
 
     private function assertAffiliatePrincipal(string $affiliateId): void

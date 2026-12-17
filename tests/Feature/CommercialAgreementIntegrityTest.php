@@ -1109,7 +1109,8 @@ test('expired proposals are labelled expired hide accept decline safely and stal
         ->assertOk()
         ->assertSee('Expired proposal')
         ->assertSee('can no longer be accepted')
-        ->assertDontSee('Accept terms');
+        ->assertDontSee('Accept terms')
+        ->assertDontSee('on acceptance');
 
     Livewire::actingAs($creator)
         ->test(AffiliateDashboardPage::class)
@@ -1122,6 +1123,7 @@ test('expired proposals are labelled expired hide accept decline safely and stal
         ->test(MarketplaceOfferPage::class, ['offer' => (string) $publicOffer->getKey()])
         ->assertSee('can no longer be accepted')
         ->assertDontSee('Accept these terms')
+        ->assertDontSee('on acceptance')
         ->call('rejectAgreement', (string) $publicRenewal->getKey())
         ->assertSee('Your current terms for this offer are unchanged');
 
@@ -1168,9 +1170,174 @@ test('merchant proposal feedback reflects future starts and already-expired term
         ->set('agreement_starts_at', $pastStart->format('Y-m-d\TH:i'))
         ->set('agreement_ends_at', $pastEnd->format('Y-m-d\TH:i'))
         ->call('proposeAgreement')
-        ->assertSee('Agreement terms proposed. These terms have already expired and cannot be accepted.');
+        ->assertSee('Agreement terms proposed. These terms have already expired and cannot be accepted.')
+        ->assertDontSee('on acceptance');
 
     expect(AffiliateOfferAgreement::query()->withoutOwnerScope()->where('offer_id', $offer->getKey())->where('status', AgreementStatus::Proposed)->count())->toBe(2);
+});
+
+test('future successor supersedes predecessor only at its effective start and stale terminate is guarded', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'successor-creator@example.com']);
+    $site = integritySite($merchant);
+    $offer = integrityOffer($site, ['name' => 'Successor Offer']);
+    integrityLink($offer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    $this->actingAs($merchant);
+    $priors = $merchants->proposeAgreement($merchant, (string) $offer->getKey(), 'successor-creator@example.com', ['network_fee_bp' => 100]);
+
+    $this->actingAs($creator);
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $priors->getKey());
+
+    $successorStart = CarbonImmutable::now()->addDays(2)->startOfDay();
+
+    $this->actingAs($merchant);
+    $successor = $merchants->renewAgreement($merchant, (string) $offer->getKey(), (string) $priors->getKey(), [
+        'starts_at' => $successorStart->toIso8601String(),
+    ]);
+
+    $this->actingAs($creator);
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $successor->getKey());
+
+    expect($priors->fresh()->status->value)->toBe('accepted')
+        ->and($priors->fresh()->superseded_by_id)->toBe((string) $successor->getKey())
+        ->and($successor->fresh()->status)->toBe(AgreementStatus::Accepted);
+
+    $priorEffective = $priors->fresh()->effectiveStart();
+    expect($priorEffective)->not->toBeNull();
+
+    $this->actingAs($creator)->get('/affiliate')
+        ->assertOk()
+        ->assertSee('Active agreed terms')
+        ->assertSee('Agreed terms start')
+        ->assertSee($priorEffective->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T'))
+        ->assertDontSee('Superseded');
+
+    $details = $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
+    $priorCard = $details['agreements']->getCollection()->firstWhere('id', $priors->getKey());
+    $successorCard = $details['agreements']->getCollection()->firstWhere('id', $successor->getKey());
+
+    expect($priorCard->getAttribute('presentation_label'))->toBe('Active agreed terms')
+        ->and($priorCard->getAttribute('superseded_in_effect'))->toBeFalse()
+        ->and($successorCard->getAttribute('presentation_label'))->toStartWith('Agreed terms start');
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee("terminateAgreement('{$priors->getKey()}')", false);
+
+    $this->travelTo($successorStart);
+
+    $this->actingAs($creator)->get('/affiliate')
+        ->assertOk()
+        ->assertSee('Superseded')
+        ->assertSee('Active agreed terms');
+
+    $details = $merchants->offerDetailsFor($merchant, (string) $offer->getKey());
+    $priorCard = $details['agreements']->getCollection()->firstWhere('id', $priors->getKey());
+
+    expect($priorCard->getAttribute('presentation_label'))->toBe('Superseded')
+        ->and($priorCard->getAttribute('superseded_in_effect'))->toBeTrue();
+
+    try {
+        $merchants->terminateAgreement($merchant, (string) $offer->getKey(), (string) $priors->getKey());
+        $this->fail('Terminating a superseded-in-effect agreement should be rejected specifically.');
+    } catch (ValidationException $exception) {
+        expect($exception->validator->errors()->first('agreement'))->toBe('This agreement has been superseded by a later version and can no longer be terminated.');
+    }
+
+    expect($priors->fresh()->status)->toBe(AgreementStatus::Accepted);
+
+    Livewire::actingAs($merchant)
+        ->test(MerchantOfferPage::class, ['offer' => (string) $offer->getKey()])
+        ->assertSee('Superseded')
+        ->assertDontSee("terminateAgreement('{$priors->getKey()}')", false);
+});
+
+test('cancelled-before-start successor leaves predecessor active while expired successor does not resurrect it', function (): void {
+    $merchant = User::factory()->create();
+    $creator = User::factory()->create(['email' => 'cancelled-successor-creator@example.com']);
+    $site = integritySite($merchant);
+    $cancelledOffer = integrityOffer($site, ['name' => 'Cancelled Successor Offer']);
+    $expiredOffer = integrityOffer($site, ['name' => 'Expired Successor Offer']);
+    integrityLink($cancelledOffer, $creator);
+    integrityLink($expiredOffer, $creator);
+    $creatorAffiliateId = integrityCreatorId($creator);
+    $merchants = app(AffiliateMerchantService::class);
+    $marketplace = app(AffiliateMarketplaceService::class);
+
+    $this->actingAs($merchant);
+    $cancelledPrior = $merchants->proposeAgreement($merchant, (string) $cancelledOffer->getKey(), 'cancelled-successor-creator@example.com', ['network_fee_bp' => 100]);
+    $expiredPrior = $merchants->proposeAgreement($merchant, (string) $expiredOffer->getKey(), 'cancelled-successor-creator@example.com', [
+        'network_fee_bp' => 100,
+        'starts_at' => CarbonImmutable::now()->subDay()->toIso8601String(),
+    ]);
+
+    $this->actingAs($creator);
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $cancelledPrior->getKey());
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $expiredPrior->getKey());
+
+    $cancelledStart = CarbonImmutable::now()->addDays(2)->startOfDay();
+    $expiredStart = CarbonImmutable::now()->addDay()->startOfDay();
+
+    $this->actingAs($merchant);
+    $cancelledSuccessor = $merchants->renewAgreement($merchant, (string) $cancelledOffer->getKey(), (string) $cancelledPrior->getKey(), [
+        'starts_at' => $cancelledStart->toIso8601String(),
+    ]);
+    $expiredSuccessor = $merchants->renewAgreement($merchant, (string) $expiredOffer->getKey(), (string) $expiredPrior->getKey(), [
+        'starts_at' => $expiredStart->toIso8601String(),
+        'ends_at' => $expiredStart->addDay()->toIso8601String(),
+    ]);
+
+    $this->actingAs($creator);
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $cancelledSuccessor->getKey());
+    $marketplace->acceptTargetedAgreement($creatorAffiliateId, (string) $expiredSuccessor->getKey());
+
+    $this->actingAs($merchant);
+    $merchants->terminateAgreement($merchant, (string) $cancelledOffer->getKey(), (string) $cancelledSuccessor->getKey(), 'Campaign cancelled before launch.');
+
+    expect($cancelledSuccessor->fresh()->status)->toBe(AgreementStatus::Terminated)
+        ->and($cancelledSuccessor->fresh()->wasCancelledBeforeStart())->toBeTrue();
+
+    $expiredPriorEffective = $expiredPrior->fresh()->effectiveStart();
+    expect($expiredPriorEffective)->not->toBeNull();
+
+    $this->travel(3)->days();
+
+    $this->actingAs($creator)->get('/affiliate')
+        ->assertOk()
+        ->assertSee('Active agreed terms')
+        ->assertSee('Superseded')
+        ->assertSee('Agreed terms ended')
+        ->assertSee($expiredPriorEffective->setTimezone(config('app.display_timezone'))->format('j M Y, H:i T'));
+
+    $cancelledDetails = $merchants->offerDetailsFor($merchant, (string) $cancelledOffer->getKey());
+    $expiredDetails = $merchants->offerDetailsFor($merchant, (string) $expiredOffer->getKey());
+    $cancelledPriorCard = $cancelledDetails['agreements']->getCollection()->firstWhere('id', $cancelledPrior->getKey());
+    $expiredPriorCard = $expiredDetails['agreements']->getCollection()->firstWhere('id', $expiredPrior->getKey());
+    $expiredSuccessorCard = $expiredDetails['agreements']->getCollection()->firstWhere('id', $expiredSuccessor->getKey());
+
+    expect($cancelledPriorCard->getAttribute('presentation_label'))->toBe('Active agreed terms')
+        ->and($cancelledPriorCard->getAttribute('superseded_in_effect'))->toBeFalse()
+        ->and($expiredPriorCard->getAttribute('presentation_label'))->toBe('Superseded')
+        ->and($expiredPriorCard->getAttribute('superseded_in_effect'))->toBeTrue()
+        ->and($expiredSuccessorCard->getAttribute('presentation_label'))->toStartWith('Agreed terms ended');
+
+    try {
+        $merchants->terminateAgreement($merchant, (string) $expiredOffer->getKey(), (string) $expiredPrior->getKey());
+        $this->fail('Terminating a predecessor superseded by an ended successor should be rejected specifically.');
+    } catch (ValidationException $exception) {
+        expect($exception->validator->errors()->first('agreement'))->toBe('This agreement has been superseded by a later version and can no longer be terminated.');
+    }
+
+    expect($expiredPrior->fresh()->status)->toBe(AgreementStatus::Accepted);
+
+    $this->actingAs($merchant);
+    $merchants->terminateAgreement($merchant, (string) $cancelledOffer->getKey(), (string) $cancelledPrior->getKey(), 'Campaign ended.');
+
+    expect($cancelledPrior->fresh()->status)->toBe(AgreementStatus::Terminated);
 });
 
 test('signed merchant test events are isolated from financial obligations', function (): void {

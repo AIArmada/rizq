@@ -106,7 +106,7 @@
             @forelse($agreements as $agreement)
                 <div wire:key="agreement-{{ $agreement->id }}" class="rounded-2xl border border-[#dbe6dc] bg-white p-4">
                     <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $agreement->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ app(\App\Services\AffiliateDashboardService::class)->agreementStatusLabel($agreement) }} · v{{ $agreement->version }}</p></div>
+                        <div class="min-w-0"><p class="truncate text-sm font-bold">{{ $agreement->offer?->name ?? 'Marketplace offer' }}</p><p class="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#668575]">{{ $agreement->presentation_label ?? app(\App\Services\AffiliateDashboardService::class)->agreementStatusLabel($agreement) }} · v{{ $agreement->version }}</p></div>
                     </div>
                     <x-agreement-terms :agreement="$agreement" :managed="$agreement->offer?->managed_program_id !== null" class="mt-3" />
                     @if($agreement->status->value === 'proposed')

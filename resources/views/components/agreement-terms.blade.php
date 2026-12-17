@@ -6,6 +6,7 @@
     $notes = $agreement->notes;
     $statusValue = $agreement->status->value;
     $acceptanceExpired = app(\App\Services\AffiliateDashboardService::class)->agreementAcceptanceExpired($agreement);
+    $effectiveBound = $agreement->accepted_at !== null ? $agreement->effectiveStart() : $terms->startsAt;
     $operatorLabel = match ($terms->settlementOperator) {
         \AIArmada\AffiliateNetwork\Data\PayoutOperator::AffiliateLedger => 'Affiliate ledger',
         \AIArmada\AffiliateNetwork\Data\PayoutOperator::HostManual => 'Merchant-reported (host manual)',
@@ -59,9 +60,9 @@
             @endif
         </li>
         <li><span class="font-bold text-[#315f43]">Payment terms:</span> {{ $terms->paymentTermsDays }} days</li>
-        @if($terms->startsAt !== null)
-            <li><span class="font-bold text-[#315f43]">Effective from:</span> {{ $formatBound($terms->startsAt) }}</li>
-        @elseif($statusValue === 'proposed')
+        @if($effectiveBound !== null)
+            <li><span class="font-bold text-[#315f43]">Effective from:</span> {{ $formatBound($effectiveBound) }}</li>
+        @elseif($statusValue === 'proposed' && ! $acceptanceExpired)
             <li><span class="font-bold text-[#315f43]">Effective:</span> on acceptance</li>
         @endif
         @if($terms->endsAt !== null)
